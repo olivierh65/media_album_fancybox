@@ -394,7 +394,7 @@ display:
   media_album_av:
     id: media_album_av
     display_title: 'All Media Albums'
-    display_plugin: page
+    display_plugin: embed
     position: 1
     display_options:
       fields:
@@ -1069,7 +1069,6 @@ display:
           required: false
       display_description: ''
       display_extenders: {  }
-      path: media_album/%
     cache_metadata:
       max-age: -1
       contexts:
