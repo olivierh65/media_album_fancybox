@@ -276,13 +276,12 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $build['#options'] += ['captions' => $this->options['image']['captions'] ?? TRUE];
 
-    $session_id  = \Drupal::service('session_manager')->getId();
-    $private_key = \Drupal::service('private_key')->get();
     $render_id   = Crypt::randomBytesBase64(8);
-    $s_token     = Crypt::hmacBase64($render_id, $session_id . $private_key);
+    $account = \Drupal::currentUser();
+    $s_token     = \Drupal\media_album_av\Service\SecureTokenService::generateTokenStatic($render_id, $account);
     $this->injectSecurityTokens($build['#groups'], $s_token, $render_id);
 
-    $build['#cache']['contexts'][] = 'session';
+    $build['#cache']['contexts'][] = 'user';
 
     // Marquer comme terminé.
     $tempstore->set($render_token, [
