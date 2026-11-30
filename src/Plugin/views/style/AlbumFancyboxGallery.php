@@ -2,6 +2,7 @@
 
 namespace Drupal\media_album_fancybox\Plugin\views\style;
 
+use Drupal\media_album_av\Service\SecureTokenService;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Plugin\views\style\StylePluginBase;
 use Drupal\Core\File\FileUrlGeneratorInterface;
@@ -109,6 +110,12 @@ class AlbumFancyboxGallery extends StylePluginBase {
         'url_field' => NULL,
       ],
     ];
+
+    $options['fancybox'] = [
+      'default' => [
+        'preload' => 3,
+      ],
+    ];
     return $options;
   }
 
@@ -173,6 +180,25 @@ class AlbumFancyboxGallery extends StylePluginBase {
       '#options' => ['' => $this->t('- None -')] + $fields_taxo,
       '#default_value' => $this->options['image']['author_field'],
     ];
+
+    $form['fancybox'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Fancybox settings'),
+      '#description' => $this->t('Configure the Fancybox lightbox behaviour.'),
+      '#open' => TRUE,
+      '#tree' => TRUE,
+    ];
+
+    $form['fancybox']['preload'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Number of media to preload'),
+      '#description' => $this->t('Number of next/previous media loaded in advance when the lightbox is opened. Use 0 to disable preloading.'),
+      '#default_value' => $this->options['fancybox']['preload'] ?? 3,
+      '#min' => 0,
+      '#max' => 20,
+      '#step' => 1,
+      '#required' => TRUE,
+    ];
   }
 
   /**
@@ -223,6 +249,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
             'albumFancybox' => [
               'inline' => FALSE,
               'galleryId' => $id,
+              'preload' => (int) ($this->options['fancybox']['preload'] ?? 3),
               'thumbnail_width' => $max_width,
               'thumbnail_height' => $max_height,
               'albums_settings' => [],
@@ -276,9 +303,9 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $build['#options'] += ['captions' => $this->options['image']['captions'] ?? TRUE];
 
-    $render_id   = Crypt::randomBytesBase64(8);
-    $account = \Drupal::currentUser();
-    $s_token     = \Drupal\media_album_av\Service\SecureTokenService::generateTokenStatic($render_id, $account);
+    $render_id = Crypt::randomBytesBase64(8);
+    $account   = \Drupal::currentUser();
+    $s_token   = SecureTokenService::generateTokenStatic($render_id, $account);
     $this->injectSecurityTokens($build['#groups'], $s_token, $render_id);
 
     $build['#cache']['contexts'][] = 'user';
@@ -376,6 +403,12 @@ class AlbumFancyboxGallery extends StylePluginBase {
    */
   public function submitOptionsForm(&$form, FormStateInterface $form_state) {
     parent::submitOptionsForm($form, $form_state);
+
+    // Store the preload value as an integer to match the config schema.
+    $preload = $form_state->getValue(['style_options', 'fancybox', 'preload']);
+    if ($preload !== NULL && $preload !== '') {
+      $form_state->setValue(['style_options', 'fancybox', 'preload'], (int) $preload);
+    }
 
     // Debug: Log what we're trying to save.
     $values = $form_state->getValues();

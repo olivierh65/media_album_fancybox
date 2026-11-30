@@ -11,6 +11,10 @@
       }
 
       const albumSettings = drupalSettings.settings.albumFancybox || {};
+      const preload = Math.max(
+        0,
+        Number.parseInt(albumSettings.preload, 10) || 0,
+      );
 
       const itemSelector = ".flexbox-item.album-item";
 
@@ -86,14 +90,10 @@
             return;
           }
 
-          // Ouvrir Fancybox sur le premier élément
+          // Ouvrir Fancybox sur le premier élément.
+          // En v4, l'option racine "preload" est transmise au Carousel.
           window.Fancybox.show(items, {
-            Carousel: {
-              preload: 0,
-            },
-            Images: {
-              preload: 0,
-            },
+            preload: preload,
             Thumbs: {
               minCount: 1,
               showOnStart: true,

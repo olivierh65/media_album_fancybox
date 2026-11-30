@@ -1042,6 +1042,8 @@ display:
             title_field: title
             author_field: field_media_album_av_author
             description_field: field_media_album_av_description
+          fancybox:
+            preload: 3
       row:
         type: fields
         options:

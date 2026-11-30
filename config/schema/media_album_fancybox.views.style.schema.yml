@@ -27,3 +27,10 @@ views.style.media_album_fancybox_gallery:
         url_field:
           type: string
           label: 'URL field'
+    fancybox:
+      type: mapping
+      label: 'Fancybox settings'
+      mapping:
+        preload:
+          type: integer
+          label: 'Number of media to preload'
