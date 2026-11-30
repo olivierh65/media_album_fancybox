@@ -11,6 +11,8 @@
       }
 
       const albumSettings = drupalSettings.settings.albumFancybox || {};
+      const fancyboxVersion = String(albumSettings.version || "4");
+      const isFancyboxV6 = fancyboxVersion === "6";
       const preload = Math.max(
         0,
         Number.parseInt(albumSettings.preload, 10) || 0,
@@ -71,13 +73,26 @@
 
               const item = {
                 src: src,
-                thumb: $link.attr("data-thumb") || undefined,
                 caption: $link.attr("data-caption") || "",
               };
 
+              const thumb = $link.attr("data-thumb");
+              if (thumb) {
+                // Fancybox 4 uses `thumb`, version 6 uses `thumbSrc`.
+                if (isFancyboxV6) {
+                  item.thumbSrc = thumb;
+                } else {
+                  item.thumb = thumb;
+                }
+              }
+
               const mediaType = $link.attr("data-type");
               if (mediaType) {
-                item.type = mediaType;
+                // Version 6 handles HTML5 videos through the Video plugin.
+                item.type =
+                  isFancyboxV6 && mediaType === "video"
+                    ? "html5video"
+                    : mediaType;
               }
 
               return item;
@@ -91,15 +106,31 @@
           }
 
           // Ouvrir Fancybox sur le premier élément.
-          // En v4, l'option racine "preload" est transmise au Carousel.
-          window.Fancybox.show(items, {
-            preload: preload,
-            Thumbs: {
-              minCount: 1,
-              showOnStart: true,
-              type: "modern",
-            },
-          });
+          const fancyboxOptions = isFancyboxV6
+            ? {
+                // Version 6: plugins are attached to the Carousel.
+                Carousel: {
+                  Lazyload: {
+                    preload: preload,
+                  },
+                  Thumbs: {
+                    minCount: 1,
+                    showOnStart: true,
+                    type: "modern",
+                  },
+                },
+              }
+            : {
+                // Version 4: preload and Thumbs are root options.
+                preload: preload,
+                Thumbs: {
+                  minCount: 1,
+                  showOnStart: true,
+                  type: "modern",
+                },
+              };
+
+          window.Fancybox.show(items, fancyboxOptions);
         });
       });
 

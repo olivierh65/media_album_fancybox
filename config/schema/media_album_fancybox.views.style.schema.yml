@@ -31,6 +31,9 @@ views.style.media_album_fancybox_gallery:
       type: mapping
       label: 'Fancybox settings'
       mapping:
+        version:
+          type: string
+          label: 'Fancybox library version'
         preload:
           type: integer
           label: 'Number of media to preload'

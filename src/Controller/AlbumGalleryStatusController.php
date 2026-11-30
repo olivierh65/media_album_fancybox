@@ -50,7 +50,7 @@ class AlbumGalleryStatusController extends ControllerBase {
       '#theme'    => 'media_album_fancybox_page',
       '#attached' => [
         'library' => [
-          'media_album_fancybox/fancybox',
+          $this->getFancyboxLibrary($view_id, $display_id),
           'media_album_fancybox/album_gallery_progress',
         ],
         'drupalSettings' => [
@@ -66,6 +66,22 @@ class AlbumGalleryStatusController extends ControllerBase {
         ],
       ],
     ];
+  }
+
+  /**
+   * Resolves the Fancybox library matching the view style configuration.
+   */
+  private function getFancyboxLibrary(string $view_id, string $display_id): string {
+    $view = Views::getView($view_id);
+    if ($view && $view->setDisplay($display_id)) {
+      $style = $view->display_handler->getOption('style');
+      $version = (string) ($style['options']['fancybox']['version'] ?? '4');
+      if ($version === '6') {
+        return 'media_album_fancybox/fancybox_v6';
+      }
+    }
+
+    return 'media_album_fancybox/fancybox_v4';
   }
 
   /**

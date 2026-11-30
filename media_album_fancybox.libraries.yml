@@ -1,17 +1,38 @@
-fancybox:
-  version: 1.x
+fancybox_v4:
+  version: 4.0.31
   css:
     theme:
-      https://cdn.jsdelivr.net/npm/@fancyapps/ui/dist/fancybox.css: { type: external }
+      https://cdn.jsdelivr.net/npm/@fancyapps/ui@4.0.31/dist/fancybox.css: { type: external }
       css/fancybox.css: {}
   js:
-    https://cdn.jsdelivr.net/npm/@fancyapps/ui/dist/fancybox.umd.js: { type: external }
+    https://cdn.jsdelivr.net/npm/@fancyapps/ui@4.0.31/dist/fancybox.umd.js: { type: external }
     js/fancybox.js: {}
     js/image-throttle.js: {}
   dependencies:
     - core/drupal
     - core/drupalSettings
     - core/once
+
+fancybox_v6:
+  version: 6.1.15
+  css:
+    theme:
+      https://cdn.jsdelivr.net/npm/@fancyapps/ui@6.1.15/dist/fancybox/fancybox.css: { type: external }
+      css/fancybox.css: {}
+  js:
+    https://cdn.jsdelivr.net/npm/@fancyapps/ui@6.1.15/dist/fancybox/fancybox.umd.js: { type: external }
+    js/fancybox.js: {}
+    js/image-throttle.js: {}
+  dependencies:
+    - core/drupal
+    - core/drupalSettings
+    - core/once
+
+# Backward-compatible alias for code still attaching the old library name.
+fancybox:
+  version: 4.0.31
+  dependencies:
+    - media_album_fancybox/fancybox_v4
 
 album_gallery_progress:
   version: 1.x

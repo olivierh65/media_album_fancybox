@@ -1043,6 +1043,7 @@ display:
             author_field: field_media_album_av_author
             description_field: field_media_album_av_description
           fancybox:
+            version: '4'
             preload: 3
       row:
         type: fields

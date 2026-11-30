@@ -113,6 +113,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $options['fancybox'] = [
       'default' => [
+        'version' => '4',
         'preload' => 3,
       ],
     ];
@@ -189,6 +190,18 @@ class AlbumFancyboxGallery extends StylePluginBase {
       '#tree' => TRUE,
     ];
 
+    $form['fancybox']['version'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Fancybox version'),
+      '#description' => $this->t('Choose the Fancybox library version to load. Version 6 provides the modular plugin API.'),
+      '#options' => [
+        '4' => $this->t('Version 4 (4.0.31)'),
+        '6' => $this->t('Version 6 (6.1.15)'),
+      ],
+      '#default_value' => (string) ($this->options['fancybox']['version'] ?? '4'),
+      '#required' => TRUE,
+    ];
+
     $form['fancybox']['preload'] = [
       '#type' => 'number',
       '#title' => $this->t('Number of media to preload'),
@@ -232,6 +245,11 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     ['width' => $max_width, 'height' => $max_height] = $this->getImageStyleDimensions($this->options['image']['image_thumbnail_style'] ?? '');
 
+    $fancybox_version = (string) ($this->options['fancybox']['version'] ?? '4');
+    $fancybox_library = $fancybox_version === '6'
+      ? 'media_album_fancybox/fancybox_v6'
+      : 'media_album_fancybox/fancybox_v4';
+
     $build = [
       '#theme' => $this->themeFunctions(),
       '#view' => $this->view,
@@ -242,13 +260,14 @@ class AlbumFancyboxGallery extends StylePluginBase {
       ],
       '#attached' => [
         'library' => [
-          'media_album_fancybox/fancybox',
+          $fancybox_library,
         ],
         'drupalSettings' => [
           'settings' => [
             'albumFancybox' => [
               'inline' => FALSE,
               'galleryId' => $id,
+              'version' => $fancybox_version,
               'preload' => (int) ($this->options['fancybox']['preload'] ?? 3),
               'thumbnail_width' => $max_width,
               'thumbnail_height' => $max_height,
@@ -403,6 +422,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
    */
   public function submitOptionsForm(&$form, FormStateInterface $form_state) {
     parent::submitOptionsForm($form, $form_state);
+
+    // Keep only supported Fancybox versions.
+    $version = (string) $form_state->getValue(['style_options', 'fancybox', 'version']);
+    $form_state->setValue(
+      ['style_options', 'fancybox', 'version'],
+      in_array($version, ['4', '6'], TRUE) ? $version : '4'
+    );
 
     // Store the preload value as an integer to match the config schema.
     $preload = $form_state->getValue(['style_options', 'fancybox', 'preload']);
