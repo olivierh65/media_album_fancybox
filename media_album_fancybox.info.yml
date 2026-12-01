@@ -11,4 +11,5 @@ dependencies:
   - drupal:image
   - drupal:media
   - drupal:views
+  - media_album_av
   - media_album_av_common
