@@ -408,6 +408,11 @@ trait ProcessAlbumTrait {
    *   The media item data or NULL on error.
    */
   private function buildMediaItemData(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL): ?array {
+    // Filter out media not marked for gallery display.
+    if ($media->hasField('field_media_album_av_in_gallery') && !$media->get('field_media_album_av_in_gallery')->value) {
+      return NULL;
+    }
+
     $plugin_id = $media->getSource()->getPluginId();
 
     switch ($plugin_id) {
