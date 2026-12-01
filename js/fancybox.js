@@ -106,6 +106,70 @@
     getSlideVideos(slide).forEach(rewindVideo);
   }
 
+  /**
+   * Video.js 10 markup for a local video.
+   *
+   * Fancybox replaces {{src}} and {{poster}}. The large centre play button
+   * is deliberately not part of this custom interface: the controls stay in
+   * the compact bottom bar.
+   */
+  const VIDEO_PLAYER_TEMPLATE = `
+    <video-player>
+      <media-container class="album-vjs-player">
+        <video src="{{src}}" playsinline preload="metadata" poster="{{poster}}">
+          <a href="{{src}}">Vidéo non disponible</a>
+        </video>
+        <media-controls>
+          <media-controls-content class="album-vjs-controls">
+            <media-time-slider class="album-vjs-time-slider">
+              <media-slider-track class="album-vjs-track">
+                <media-slider-buffer class="album-vjs-buffer"></media-slider-buffer>
+                <media-slider-fill class="album-vjs-fill"></media-slider-fill>
+              </media-slider-track>
+              <media-slider-thumb class="album-vjs-thumb"></media-slider-thumb>
+            </media-time-slider>
+            <media-controls-group class="album-vjs-controls-group">
+              <media-play-button class="album-vjs-button album-vjs-play">
+                <svg class="album-vjs-icon album-vjs-icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="album-vjs-icon album-vjs-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+              </media-play-button>
+              <media-time type="current" class="album-vjs-time"></media-time>
+              <media-time type="duration" class="album-vjs-time"></media-time>
+              <media-mute-button class="album-vjs-button album-vjs-mute">
+                <svg class="album-vjs-icon album-vjs-icon-volume" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+                <svg class="album-vjs-icon album-vjs-icon-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.6 3 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4 1.4-1.4 2.4 2.4 2.4-2.4 1.4 1.4z"/></svg>
+              </media-mute-button>
+              <media-fullscreen-button class="album-vjs-button album-vjs-fullscreen">
+                <svg class="album-vjs-icon album-vjs-icon-fullscreen" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>
+                <svg class="album-vjs-icon album-vjs-icon-exit-fullscreen" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4V4zm6 0h2v4h4v2h-6V4zM4 14h6v6H8v-4H4v-2zm10 0h6v2h-4v4h-2v-6z"/></svg>
+              </media-fullscreen-button>
+            </media-controls-group>
+          </media-controls-content>
+        </media-controls>
+        <media-gesture type="tap" action="togglePaused"></media-gesture>
+        <media-hotkey keys="Space" action="togglePaused"></media-hotkey>
+        <media-hotkey keys="m" action="toggleMuted"></media-hotkey>
+        <media-hotkey keys="f" action="toggleFullscreen"></media-hotkey>
+        <media-hotkey keys="ArrowLeft" action="seekStep" value="-5"></media-hotkey>
+        <media-hotkey keys="ArrowRight" action="seekStep" value="5"></media-hotkey>
+        <media-status-announcer></media-status-announcer>
+        <media-error-dialog>
+          <media-dialog-popup class="album-vjs-error">
+            <media-dialog-title></media-dialog-title>
+            <media-dialog-description></media-dialog-description>
+            <media-dialog-close>Fermer</media-dialog-close>
+          </media-dialog-popup>
+        </media-error-dialog>
+      </media-container>
+    </video-player>`;
+
+  /**
+   * Returns the Video.js markup used by Fancybox for local videos.
+   */
+  function getVideoPlayerTemplate() {
+    return VIDEO_PLAYER_TEMPLATE;
+  }
+
   Drupal.behaviors.fancyboxAlbums = {
     attach: function (context, settings) {
       console.log("=== Album Gallery (Flexbox + Fancybox) ===");
@@ -243,6 +307,9 @@
                     showOnStart: true,
                     type: "modern",
                   },
+                  Video: {
+                    html5videoTpl: getVideoPlayerTemplate(),
+                  },
                 },
                 // Always restart videos from the beginning when their slide
                 // becomes active, and stop videos from previous slides.
@@ -265,6 +332,11 @@
                   minCount: 1,
                   showOnStart: true,
                   type: "modern",
+                },
+                Html: {
+                  html5video: {
+                    tpl: getVideoPlayerTemplate(),
+                  },
                 },
                 on: {
                   "Carousel.change": (instance) => resetActiveVideo(instance),

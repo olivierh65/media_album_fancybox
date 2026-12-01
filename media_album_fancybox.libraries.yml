@@ -1,3 +1,97 @@
+# Video.js 10 custom-element player for local HTML5 videos.
+# Only the player and the UI components used by the gallery are loaded.
+videojs10:
+  version: 10.7.1
+  js:
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/video-player.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/container.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/controls.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/controls-content.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/controls-group.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/play-button.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/time-slider.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/slider-track.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/slider-buffer.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/slider-fill.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/slider-thumb.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/time.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/mute-button.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/fullscreen-button.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/gesture.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/hotkey.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/status-announcer.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/error-dialog.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/dialog-popup.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/dialog-title.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/dialog-description.js:
+      type: external
+      attributes:
+        type: module
+    https://cdn.jsdelivr.net/npm/@videojs/cdn@10.7.1/ui/dialog-close.js:
+      type: external
+      attributes:
+        type: module
+
 fancybox_v4:
   version: 4.0.31
   css:
@@ -9,6 +103,7 @@ fancybox_v4:
     js/fancybox.js: {}
     js/image-throttle.js: {}
   dependencies:
+    - media_album_fancybox/videojs10
     - core/drupal
     - core/drupalSettings
     - core/once
@@ -24,6 +119,7 @@ fancybox_v6:
     js/fancybox.js: {}
     js/image-throttle.js: {}
   dependencies:
+    - media_album_fancybox/videojs10
     - core/drupal
     - core/drupalSettings
     - core/once
