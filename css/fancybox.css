@@ -549,3 +549,35 @@
 .fancybox__slide .album-vjs-error:not([data-open]) {
   display: none;
 }
+
+/* === MOBILE VIDEO FIT === */
+/* Let Fancybox use the full available slide area, then reserve the
+   control bar height so the video itself is never covered. */
+@media (max-width: 768px), (max-height: 600px) {
+  .fancybox__slide.has-html5video .fancybox__content,
+  .fancybox__slide.has-html5video .f-html {
+    box-sizing: border-box;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+  }
+
+  /* Version 6 has an absolute toolbar at the top. */
+  .fancybox__slide.has-html5video .f-html {
+    padding-top: 40px;
+  }
+
+  .fancybox__slide.has-html5video video-player,
+  .fancybox__slide.has-html5video .album-vjs-player {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+  }
+
+  .fancybox__slide.has-html5video .album-vjs-player {
+    box-sizing: border-box;
+    padding-bottom: 62px;
+  }
+}
