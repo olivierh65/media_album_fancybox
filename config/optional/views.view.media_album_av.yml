@@ -91,6 +91,8 @@ display:
           field: field_media_album_av_media_allowed_roles
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_roles
           admin_label: ''
           plugin_id: field
           label: ''
@@ -154,6 +156,8 @@ display:
           field: field_media_album_av_media_allowed_users
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_users
           admin_label: ''
           plugin_id: field
           label: ''
@@ -462,6 +466,7 @@ display:
           id: status
           table: node_field_data
           field: status
+          relationship: none
           entity_type: node
           entity_field: status
           plugin_id: boolean
@@ -473,6 +478,7 @@ display:
           id: type
           table: node_field_data
           field: type
+          relationship: none
           entity_type: node
           entity_field: type
           plugin_id: bundle
@@ -595,6 +601,8 @@ display:
           field: field_media_album_av_media_allowed_roles
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_roles
           admin_label: ''
           plugin_id: field
           label: ''
@@ -658,6 +666,8 @@ display:
           field: field_media_album_av_media_allowed_users
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_users
           admin_label: ''
           plugin_id: field
           label: ''
@@ -1319,6 +1329,8 @@ display:
           field: field_media_album_av_media_allowed_roles
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_roles
           admin_label: ''
           plugin_id: field
           label: ''
@@ -1382,6 +1394,8 @@ display:
           field: field_media_album_av_media_allowed_users
           relationship: none
           group_type: group
+          entity_type: node
+          entity_field: field_media_album_av_media_allowed_users
           admin_label: ''
           plugin_id: field
           label: ''

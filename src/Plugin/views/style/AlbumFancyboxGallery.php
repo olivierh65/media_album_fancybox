@@ -874,19 +874,45 @@ class AlbumFancyboxGallery extends StylePluginBase {
   protected function hasMediaAccessFromRow($row): bool {
     $account = \Drupal::currentUser();
 
-    // Column names from the view query (based on the field storage columns).
+    // 1. Fast path: access columns selected directly in the view row.
     $roles_key = 'media_field_data_node__field_media_album_av_media_allowed_roles';
     $users_key = 'media_field_data_node__field_media_album_av_media_allowed_users';
 
     $allowed_roles_json = $row->$roles_key ?? NULL;
     $allowed_users_json = $row->$users_key ?? NULL;
 
-    // No restrictions = public access.
+    if ($allowed_roles_json !== NULL || $allowed_users_json !== NULL) {
+      return $this->checkAccessValues($allowed_roles_json, $allowed_users_json, $account);
+    }
+
+    // 2. Fallback: read the field item from the parent entity.
+    // The row carries the mid via the relationship join; match it against
+    // the album's field_media_album_av_media items.
+    $mid = $row->media_field_data_node__field_media_album_av_media_mid ?? NULL;
+    if ($mid && isset($row->_entity) && $row->_entity->hasField('field_media_album_av_media')) {
+      foreach ($row->_entity->get('field_media_album_av_media') as $item) {
+        if ((int) ($item->target_id ?? 0) === (int) $mid) {
+          if (method_exists($item, 'access')) {
+            return $item->access($account);
+          }
+          // Legacy entity_reference item without access columns: public.
+          return TRUE;
+        }
+      }
+    }
+
+    // No restriction found: public by default.
+    return TRUE;
+  }
+
+  /**
+   * Checks decoded access values against an account.
+   */
+  protected function checkAccessValues($allowed_roles_json, $allowed_users_json, $account): bool {
     if (empty($allowed_roles_json) && empty($allowed_users_json)) {
       return TRUE;
     }
 
-    // Check allowed users.
     if (!empty($allowed_users_json)) {
       $allowed_users = json_decode($allowed_users_json, TRUE);
       if (is_array($allowed_users) && in_array($account->id(), $allowed_users, TRUE)) {
@@ -894,7 +920,6 @@ class AlbumFancyboxGallery extends StylePluginBase {
       }
     }
 
-    // Check allowed roles.
     if (!empty($allowed_roles_json)) {
       $allowed_roles = json_decode($allowed_roles_json, TRUE);
       if (is_array($allowed_roles)) {

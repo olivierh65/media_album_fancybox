@@ -6,8 +6,32 @@
  */
 
 /**
- * Implements hook_theme().
+ * Implements hook_query_TAG_alter() for views_entity_query.
+ *
+ * The group module's group_query_views_entity_query_alter() expects an
+ * 'entity_type' metadata and crashes on NULL. Our gallery views query
+ * node entities, so set it explicitly before group runs.
  */
+function media_album_fancybox_query_views_entity_query_alter(\Drupal\Core\Database\Query\AlterableInterface $query): void {
+  if ($query->getMetaData('view')) {
+    $view = $query->getMetaData('view');
+    if ($view instanceof \Drupal\views\ViewExecutable && $view->id() === 'media_album_av') {
+      $query->addMetaData('entity_type', 'node');
+    }
+  }
+}
+
+/**
+ * Implements hook_views_query_alter().
+ *
+ * The gallery views query node entities. The group module's query alter
+ * expects an 'entity_type' metadata and crashes on NULL. Set it explicitly.
+ */
+function media_album_fancybox_views_query_alter(\Drupal\views\ViewExecutable $view, \Drupal\views\Plugin\views\query\QueryPluginBase $query): void {
+  if ($view->id() === 'media_album_av' && $query instanceof \Drupal\views\Plugin\views\query\Sql) {
+    $query->query()->addMetaData('entity_type', 'node');
+  }
+}
 function media_album_fancybox_theme(array $existing, string $type, string $theme, string $path): array {
   return [
     'media_album_fancybox_gallery' => [
