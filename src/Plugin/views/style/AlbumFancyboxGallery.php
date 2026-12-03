@@ -862,8 +862,9 @@ class AlbumFancyboxGallery extends StylePluginBase {
   /**
    * Checks if the current user has access to a media based on row data.
    *
-   * The row from the view contains the access columns from the
-   * media_album_media_reference field (allowed_roles, allowed_users).
+   * Reads the per-album access columns (allowed_roles, allowed_users,
+   * in_album_gallery) when selected in the view, and falls back to the
+   * parent entity's field item otherwise.
    *
    * @param object $row
    *   The view row containing media access data.
@@ -877,11 +878,17 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // 1. Fast path: access columns selected directly in the view row.
     $roles_key = 'media_field_data_node__field_media_album_av_media_allowed_roles';
     $users_key = 'media_field_data_node__field_media_album_av_media_allowed_users';
+    $gallery_key = 'media_field_data_node__field_media_album_av_media_in_album_gallery';
 
     $allowed_roles_json = $row->$roles_key ?? NULL;
     $allowed_users_json = $row->$users_key ?? NULL;
+    $in_gallery = $row->$gallery_key ?? NULL;
 
-    if ($allowed_roles_json !== NULL || $allowed_users_json !== NULL) {
+    if ($allowed_roles_json !== NULL || $allowed_users_json !== NULL || $in_gallery !== NULL) {
+      // Per-album gallery flag: 0 = hidden in this album.
+      if ($in_gallery !== NULL && $in_gallery !== '' && !(bool) $in_gallery) {
+        return FALSE;
+      }
       return $this->checkAccessValues($allowed_roles_json, $allowed_users_json, $account);
     }
 
@@ -892,6 +899,9 @@ class AlbumFancyboxGallery extends StylePluginBase {
     if ($mid && isset($row->_entity) && $row->_entity->hasField('field_media_album_av_media')) {
       foreach ($row->_entity->get('field_media_album_av_media') as $item) {
         if ((int) ($item->target_id ?? 0) === (int) $mid) {
+          if (method_exists($item, 'isInAlbumGallery') && !$item->isInAlbumGallery()) {
+            return FALSE;
+          }
           if (method_exists($item, 'access')) {
             return $item->access($account);
           }
@@ -904,6 +914,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // No restriction found: public by default.
     return TRUE;
   }
+
 
   /**
    * Checks decoded access values against an account.
