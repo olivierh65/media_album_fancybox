@@ -780,10 +780,15 @@ class AlbumFancyboxGallery extends StylePluginBase {
       }
 
       // Médias de cet album indexés par MID pour lookup rapide dans les sous-groupes.
+      // Filtrer par droits d'accès (colonnes allowed_roles/allowed_users dans la row).
       $album_medias = [];
-      foreach ($nid_data['mids'] ?? [] as $mid) {
-        if (isset($all_media_entities[$mid])) {
-          $album_medias[$mid] = $all_media_entities[$mid];
+      foreach ($rows as $row) {
+        $mid = $row->media_field_data_node__field_media_album_av_media_mid ?? NULL;
+        if ($mid && isset($all_media_entities[(int) $mid])) {
+          // Vérifier l'accès via les colonnes de la row.
+          if ($this->hasMediaAccessFromRow($row)) {
+            $album_medias[(int) $mid] = $all_media_entities[(int) $mid];
+          }
         }
       }
 
@@ -852,6 +857,57 @@ class AlbumFancyboxGallery extends StylePluginBase {
     }
 
     return $all_groups;
+  }
+
+  /**
+   * Checks if the current user has access to a media based on row data.
+   *
+   * The row from the view contains the access columns from the
+   * media_album_media_reference field (allowed_roles, allowed_users).
+   *
+   * @param object $row
+   *   The view row containing media access data.
+   *
+   * @return bool
+   *   TRUE if access is allowed, FALSE otherwise.
+   */
+  protected function hasMediaAccessFromRow($row): bool {
+    $account = \Drupal::currentUser();
+
+    // Column names from the view query (based on the field storage columns).
+    $roles_key = 'media_field_data_node__field_media_album_av_media_allowed_roles';
+    $users_key = 'media_field_data_node__field_media_album_av_media_allowed_users';
+
+    $allowed_roles_json = $row->$roles_key ?? NULL;
+    $allowed_users_json = $row->$users_key ?? NULL;
+
+    // No restrictions = public access.
+    if (empty($allowed_roles_json) && empty($allowed_users_json)) {
+      return TRUE;
+    }
+
+    // Check allowed users.
+    if (!empty($allowed_users_json)) {
+      $allowed_users = json_decode($allowed_users_json, TRUE);
+      if (is_array($allowed_users) && in_array($account->id(), $allowed_users, TRUE)) {
+        return TRUE;
+      }
+    }
+
+    // Check allowed roles.
+    if (!empty($allowed_roles_json)) {
+      $allowed_roles = json_decode($allowed_roles_json, TRUE);
+      if (is_array($allowed_roles)) {
+        $account_roles = $account->getRoles();
+        foreach ($allowed_roles as $role) {
+          if (in_array($role, $account_roles, TRUE)) {
+            return TRUE;
+          }
+        }
+      }
+    }
+
+    return FALSE;
   }
 
   /**
