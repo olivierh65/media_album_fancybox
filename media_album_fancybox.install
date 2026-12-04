@@ -1,0 +1,88 @@
+<?php
+
+/**
+ * @file
+ * Install, update and uninstall functions for the media_album_fancybox module.
+ */
+
+use Drupal\Core\Config\FileStorage;
+use Drupal\Core\Config\StorageInterface;
+
+/**
+ * Install the Fancybox album view on sites that were updated in place.
+ *
+ * The view is provided as optional configuration. Sites that installed the
+ * module before the view was added (or whose optional config was never
+ * imported) do not get it automatically, which makes the
+ * /album-gallery/render endpoint return "View not found" (HTTP 404).
+ *
+ * An earlier version of the view also stored field handlers under
+ * "relationships"; those entries make Views crash with
+ * "A valid cache entry key is required". They are removed here.
+ */
+function media_album_fancybox_update_10001(): string {
+  $config_name = 'views.view.media_album_av';
+  $messages = [];
+
+  if (!\Drupal::service('config.storage')->exists($config_name)) {
+    $module_path = \Drupal::service('extension.list.module')->getPath('media_album_fancybox');
+    $storage = new FileStorage($module_path . '/config/optional', StorageInterface::DEFAULT_COLLECTION);
+    \Drupal::service('config.installer')->installOptionalConfig($storage, ['module' => 'media_album_fancybox']);
+
+    if (\Drupal::service('config.storage')->exists($config_name)) {
+      $messages[] = t('Installed missing optional configuration @name.', ['@name' => $config_name]);
+    }
+    else {
+      $messages[] = t('Unable to install optional configuration @name; check its dependencies.', ['@name' => $config_name]);
+    }
+  }
+
+  // Repair a view created from the malformed configuration.
+  $view = \Drupal::entityTypeManager()->getStorage('view')->load('media_album_av');
+  if (!$view) {
+    return implode(' ', $messages);
+  }
+
+  $displays = $view->get('display');
+  $options = $displays['media_album_av']['display_options'] ?? [];
+  $relationships = $options['relationships'] ?? [];
+  $changed = FALSE;
+
+  // These are field handlers, not relationships. Their views data has no
+  // "relationship" definition, which makes Views fail.
+  foreach ([
+    'field_media_album_av_media_allowed_roles',
+    'field_media_album_av_media_allowed_users',
+    'field_media_album_av_media_in_album_gallery',
+  ] as $invalid_relationship) {
+    if (isset($relationships[$invalid_relationship])) {
+      unset($relationships[$invalid_relationship]);
+      $changed = TRUE;
+    }
+  }
+
+  // Handlers in this display rely on the entity reference relationship.
+  if (!isset($relationships['field_media_album_av_media'])) {
+    $relationships['field_media_album_av_media'] = [
+      'id' => 'field_media_album_av_media',
+      'table' => 'node__field_media_album_av_media',
+      'field' => 'field_media_album_av_media',
+      'relationship' => 'none',
+      'group_type' => 'group',
+      'admin_label' => 'field_media_album_av_media : Media',
+      'plugin_id' => 'standard',
+      'required' => FALSE,
+    ];
+    $changed = TRUE;
+  }
+
+  if ($changed) {
+    $options['relationships'] = $relationships;
+    $displays['media_album_av']['display_options'] = $options;
+    $view->set('display', $displays);
+    $view->save();
+    $messages[] = t('Repaired the @name view relationships.', ['@name' => 'media_album_av']);
+  }
+
+  return implode(' ', $messages);
+}
