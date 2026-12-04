@@ -840,7 +840,7 @@ trait ProcessAlbumTrait {
           $text_fields[$field_system_name] = (string) $field_name;
         }
         elseif (
-              $field_type === 'entity_reference' &&
+              ($field_type === 'entity_reference' || $field_type === 'media_album_media_reference') &&
               $settings['target_type'] === 'media'
           ) {
           $media_fields[$field_system_name] = (string) $field_name;
