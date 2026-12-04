@@ -77,12 +77,13 @@
 
 									{% elseif media.mime_type starts with 'video/' %}
 
-										<a href="{{ media.url }}{{ url_sep }}{{ security_query }}&m_id={{ media.media_id }}"
-										   data-fancybox="{{ album.id }}"
-										   data-thumb="{{ media.thumbnail }}{{ thumb_sep }}{{ security_query }}&m_id={{ media.media_id }}"
-										   data-caption="{% if media_caption and media_caption|length > 0 %}{{ media_caption }}{% endif %}"
-										   data-type="video"
-										   class="fancybox__item">
+									<a href="{{ media.url }}{{ url_sep }}{{ security_query }}&m_id={{ media.media_id }}"
+									   data-fancybox="{{ album.id }}"
+									   data-thumb="{{ media.thumbnail }}{{ thumb_sep }}{{ security_query }}&m_id={{ media.media_id }}"
+									   data-caption="{% if media_caption and media_caption|length > 0 %}{{ media_caption }}{% endif %}"
+									   data-type="video"
+									   data-mime-type="{{ media.mime_type }}"
+									   class="fancybox__item">
 											{% if media.thumbnail %}
 												<img
 													loading="lazy"

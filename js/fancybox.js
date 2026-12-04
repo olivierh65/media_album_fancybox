@@ -116,7 +116,8 @@
   const VIDEO_PLAYER_TEMPLATE = `
     <video-player>
       <media-container class="album-vjs-player">
-        <video src="{{src}}" playsinline preload="metadata" poster="{{poster}}">
+        <video playsinline preload="metadata" poster="{{poster}}">
+          <source src="{{src}}" type="{{type}}">
           <a href="{{src}}">Vidéo non disponible</a>
         </video>
         <media-controls>
@@ -258,6 +259,7 @@
               }
 
               const mediaType = $link.attr("data-type");
+              const mimeType = $link.attr("data-mime-type");
               if (mediaType) {
                 // Local video files must use the HTML5 video type in both
                 // versions. "video" is reserved for embedded providers
@@ -265,19 +267,28 @@
                 if (mediaType === "video") {
                   item.type = "html5video";
 
-                  // Fancybox 4 does not infer the source format when the
-                  // type is provided explicitly, so provide it ourselves.
+                  // The video URL may be a Drupal proxy without a file
+                  // extension (e.g. /media/secure/123), so the browser
+                  // cannot sniff the container from the URL. Pass the real
+                  // MIME type so the <source type="..."> is explicit and
+                  // the poster is replaced by the video frames.
                   const formatMatch = src.match(
                     /\.(mp4|mov|ogv|webm)(?:\?|#|$)/i,
                   );
-                  if (formatMatch) {
-                    const format =
+                  let format = null;
+                  if (mimeType && mimeType.startsWith("video/")) {
+                    format = mimeType;
+                  } else if (formatMatch) {
+                    format =
                       "video/" +
                       (formatMatch[1].toLowerCase() === "ogv"
                         ? "ogg"
                         : formatMatch[1].toLowerCase());
+                  }
+                  if (format) {
                     item.format = format;
                     item.html5videoFormat = format;
+                    item.videoFormat = format;
                   }
                 } else {
                   item.type = mediaType;
