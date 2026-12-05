@@ -36,4 +36,10 @@ views.style.media_album_fancybox_gallery:
           label: 'Fancybox library version'
         preload:
           type: integer
-          label: 'Number of media to preload'
+          label: 'Image preload (neighbours)'
+        video_preload_count:
+          type: integer
+          label: 'Video preload (neighbours)'
+        video_preload:
+          type: string
+          label: 'Video preload mode'

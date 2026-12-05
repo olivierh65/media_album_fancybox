@@ -114,7 +114,9 @@ class AlbumFancyboxGallery extends StylePluginBase {
     $options['fancybox'] = [
       'default' => [
         'version' => '4',
-        'preload' => 3,
+        'preload' => 1,
+        'video_preload_count' => 1,
+        'video_preload' => 'metadata',
       ],
     ];
     return $options;
@@ -204,12 +206,36 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $form['fancybox']['preload'] = [
       '#type' => 'number',
-      '#title' => $this->t('Number of media to preload'),
-      '#description' => $this->t('Number of next/previous media loaded in advance when the lightbox is opened. Use 0 to disable preloading.'),
-      '#default_value' => $this->options['fancybox']['preload'] ?? 3,
+      '#title' => $this->t('Image preload (neighbours)'),
+      '#description' => $this->t('Number of next/previous IMAGES loaded in advance when the lightbox is opened. Use 0 to disable preloading. Videos are handled separately below.'),
+      '#default_value' => $this->options['fancybox']['preload'] ?? 1,
       '#min' => 0,
       '#max' => 20,
       '#step' => 1,
+      '#required' => TRUE,
+    ];
+
+    $form['fancybox']['video_preload_count'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Video preload (neighbours)'),
+      '#description' => $this->t('Number of next/previous VIDEOS prepared in advance. Only metadata is fetched (faststart required, no heavy download). Use 0 to disable video preloading.'),
+      '#default_value' => $this->options['fancybox']['video_preload_count'] ?? 1,
+      '#min' => 0,
+      '#max' => 20,
+      '#step' => 1,
+      '#required' => TRUE,
+    ];
+
+    $form['fancybox']['video_preload'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Video preload mode'),
+      '#description' => $this->t('How much of each video is preloaded. "Metadata" loads only duration/dimensions (fast, recommended). "Auto" lets the browser decide. "None" loads nothing until play.'),
+      '#options' => [
+        'metadata' => $this->t('Metadata only (recommended)'),
+        'auto' => $this->t('Auto (browser decides)'),
+        'none' => $this->t('None (load on play)'),
+      ],
+      '#default_value' => $this->options['fancybox']['video_preload'] ?? 'metadata',
       '#required' => TRUE,
     ];
   }
@@ -268,7 +294,9 @@ class AlbumFancyboxGallery extends StylePluginBase {
               'inline' => FALSE,
               'galleryId' => $id,
               'version' => $fancybox_version,
-              'preload' => (int) ($this->options['fancybox']['preload'] ?? 3),
+              'preload' => (int) ($this->options['fancybox']['preload'] ?? 1),
+              'video_preload_count' => (int) ($this->options['fancybox']['video_preload_count'] ?? 1),
+              'video_preload' => $this->options['fancybox']['video_preload'] ?? 'metadata',
               'thumbnail_width' => $max_width,
               'thumbnail_height' => $max_height,
               'albums_settings' => [],
@@ -435,6 +463,17 @@ class AlbumFancyboxGallery extends StylePluginBase {
     if ($preload !== NULL && $preload !== '') {
       $form_state->setValue(['style_options', 'fancybox', 'preload'], (int) $preload);
     }
+    $video_preload_count = $form_state->getValue(['style_options', 'fancybox', 'video_preload_count']);
+    if ($video_preload_count !== NULL && $video_preload_count !== '') {
+      $form_state->setValue(['style_options', 'fancybox', 'video_preload_count'], (int) $video_preload_count);
+    }
+
+    // Keep only supported video preload modes.
+    $video_preload = (string) $form_state->getValue(['style_options', 'fancybox', 'video_preload']);
+    $form_state->setValue(
+      ['style_options', 'fancybox', 'video_preload'],
+      in_array($video_preload, ['metadata', 'auto', 'none'], TRUE) ? $video_preload : 'metadata'
+    );
 
     // Debug: Log what we're trying to save.
     $values = $form_state->getValues();

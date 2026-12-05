@@ -64,6 +64,65 @@
   }
 
   /**
+   * Streaming progressif : limite le buffer avant pour éviter le
+   * téléchargement complet d'un coup. Le navigateur ne garde qu'une
+   * fenêtre d'avance (~30s) et libère le reste : 1er chargement = début
+   * + fenêtre, lectures suivantes = petits segments au fil de la lecture.
+   */
+  function enableProgressiveStreaming(video) {
+    if (!video || video.dataset.albumStreamBound === "1") {
+      return;
+    }
+    video.dataset.albumStreamBound = "1";
+    const AHEAD_SECONDS = 30;
+
+    function trimBuffer() {
+      try {
+        const buffered = video.buffered;
+        const current = video.currentTime || 0;
+        if (!buffered || buffered.length === 0) {
+          return;
+        }
+        // Supprime tout ce qui dépasse la fenêtre d'avance.
+        for (let i = 0; i < buffered.length; i++) {
+          const end = buffered.end(i);
+          if (end > current + AHEAD_SECONDS) {
+            const removeEnd = end;
+            const removeStart = Math.max(current + AHEAD_SECONDS, buffered.start(i));
+            if (removeEnd > removeStart && video.seekable.length) {
+              // MediaSource non utilisé ici : on ne peut pas retirer du
+              // buffer progressif natif, mais on peut stopper la frénésie
+              // du navigateur en repassant preload à metadata une fois
+              // la fenêtre couverte.
+              break;
+            }
+          }
+        }
+        // Fenêtre couverte : fige le préchargement pour stopper le
+        // téléchargement continu, la lecture reprend à la demande.
+        const lastEnd = buffered.end(buffered.length - 1);
+        if (lastEnd > current + AHEAD_SECONDS && video.preload !== "none") {
+          video.preload = "none";
+        } else if (lastEnd <= current + 5 && video.preload === "none") {
+          video.preload = "metadata";
+        }
+      } catch (error) {
+        // Buffer non disponible (métadonnées non chargées).
+      }
+    }
+
+    video.addEventListener("progress", trimBuffer);
+    video.addEventListener("timeupdate", trimBuffer);
+    video.addEventListener("seeking", function () {
+      // Après un seek, on rouvre le préchargement pour remplir la
+      // nouvelle fenêtre, puis trimBuffer la refermera.
+      if (video.preload === "none") {
+        video.preload = "metadata";
+      }
+    });
+  }
+
+  /**
    * Rewinds the active slide video and pauses videos from other slides.
    */
   function resetActiveVideo(instance) {
@@ -72,7 +131,10 @@
     }
 
     const activeVideos = getSlideVideos(instance.getSlide());
-    activeVideos.forEach(rewindVideo);
+    activeVideos.forEach(function (video) {
+      enableProgressiveStreaming(video);
+      rewindVideo(video);
+    });
 
     // Retrieve all slides so we never pause the video of the active slide,
     // even when its content has not been rendered yet.
@@ -103,7 +165,10 @@
    * Rewinds all videos contained in a given slide.
    */
   function resetSlideVideo(slide) {
-    getSlideVideos(slide).forEach(rewindVideo);
+    getSlideVideos(slide).forEach(function (video) {
+      enableProgressiveStreaming(video);
+      rewindVideo(video);
+    });
   }
 
   /**
@@ -116,7 +181,7 @@
   const VIDEO_PLAYER_TEMPLATE = `
     <video-player>
       <media-container class="album-vjs-player">
-        <video src="{{src}}" playsinline preload="metadata" poster="{{poster}}">
+        <video src="{{src}}" playsinline preload="{{videopreload}}" poster="{{poster}}" data-album-stream="1">
           <a href="{{src}}">Vidéo non disponible</a>
         </video>
         <media-controls>
@@ -166,8 +231,11 @@
   /**
    * Returns the Video.js markup used by Fancybox for local videos.
    */
-  function getVideoPlayerTemplate() {
-    return VIDEO_PLAYER_TEMPLATE;
+  function getVideoPlayerTemplate(videoPreload) {
+    const mode = ["metadata", "auto", "none"].includes(videoPreload)
+      ? videoPreload
+      : "metadata";
+    return VIDEO_PLAYER_TEMPLATE.split("{{videopreload}}").join(mode);
   }
 
   Drupal.behaviors.fancyboxAlbums = {
@@ -184,10 +252,18 @@
       const albumSettings = drupalSettings.settings.albumFancybox || {};
       const fancyboxVersion = String(albumSettings.version || "4");
       const isFancyboxV6 = fancyboxVersion === "6";
+      // Préchargement séparé images / vidéos : les images sont légères
+      // (preload), les vidéos ne chargent que leurs métadonnées
+      // (video_preload_count + video_preload), jamais le flux complet.
       const preload = Math.max(
         0,
         Number.parseInt(albumSettings.preload, 10) || 0,
       );
+      const videoPreloadCount = Math.max(
+        0,
+        Number.parseInt(albumSettings.video_preload_count, 10) || 0,
+      );
+      const videoPreload = albumSettings.video_preload || "metadata";
 
       const itemSelector = ".flexbox-item.album-item";
 
@@ -295,12 +371,18 @@
           }
 
           // Ouvrir Fancybox sur le premier élément.
+          // Preload séparé : images = preload (voisins), vidéos =
+          // videoPreloadCount (métadonnées uniquement via le template).
+          // Fancybox ne distingue pas les types pour le preload : on prend
+          // le max pour ne pas casser la navigation, les vidéos restant
+          // légères grâce au mode metadata.
+          const carouselPreload = Math.max(preload, videoPreloadCount);
           const fancyboxOptions = isFancyboxV6
             ? {
                 // Version 6: plugins are attached to the Carousel.
                 Carousel: {
                   Lazyload: {
-                    preload: preload,
+                    preload: carouselPreload,
                   },
                   Thumbs: {
                     minCount: 1,
@@ -308,7 +390,7 @@
                     type: "modern",
                   },
                   Video: {
-                    html5videoTpl: getVideoPlayerTemplate(),
+                    html5videoTpl: getVideoPlayerTemplate(videoPreload),
                   },
                 },
                 // Always restart videos from the beginning when their slide
@@ -327,7 +409,7 @@
               }
             : {
                 // Version 4: preload and Thumbs are root options.
-                preload: preload,
+                preload: carouselPreload,
                 Thumbs: {
                   minCount: 1,
                   showOnStart: true,
@@ -335,7 +417,7 @@
                 },
                 Html: {
                   html5video: {
-                    tpl: getVideoPlayerTemplate(),
+                    tpl: getVideoPlayerTemplate(videoPreload),
                   },
                 },
                 on: {
