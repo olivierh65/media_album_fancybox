@@ -413,35 +413,46 @@ class AlbumFancyboxGallery extends StylePluginBase {
       return;
     }
 
-    // Retrieve the entity type and bundle from the view.
-    // e.g., 'node'.
-    $entity_type = $this->view->storage->get('base_table');
-    if ($entity_type === 'node_field_data') {
-      $entity_type = 'node';
-    }
-    elseif ($entity_type === 'media_field_data') {
-      $entity_type = 'media';
-    }
-    // e.g., 'article'.
-    $bundle = $this->view->display_handler->getOption('filters')['type']['value'] ?? NULL;
-    if (is_array($bundle)) {
-      // Take the first bundle if it's an array.
-      $bundle = reset($bundle);
-    }
+    // Utiliser getTextAndMediaFields() qui gère correctement les relations
+    // pour déterminer l'entité cible et le type du champ.
+    [$fields_text, $fields_media, $fields_taxo] = $this->getTextAndMediaFields();
 
-    // Load the field definition.
-    if ($entity_type && $bundle) {
-      $field_definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions($entity_type, $bundle);
-      if (isset($field_definitions[$image_field])) {
-        $field_def = $field_definitions[$image_field];
-        $type = $field_def->getType();
-        if (
-            $type !== 'image' &&
-            !($type === 'entity_reference' && $field_def->getSetting('target_type') === 'media')
-        ) {
-          $form_state->setErrorByName('image_field', $this->t('The selected field must be an image or a media reference.'));
+    // Le champ image doit être soit un champ image natif, soit un champ
+    // entity_reference vers media (ceux dans $fields_media).
+    $is_valid = FALSE;
+
+    // 1. Champ image natif sur l'entité de base
+    if (isset($fields_text[$image_field])) {
+      // Ce n'est pas un champ texte, vérifier si c'est un champ image
+      $entity_type = $this->view->storage->get('base_table');
+      if ($entity_type === 'node_field_data') {
+        $entity_type = 'node';
+      }
+      elseif ($entity_type === 'media_field_data') {
+        $entity_type = 'media';
+      }
+      $bundle = $this->view->display_handler->getOption('filters')['type']['value'] ?? NULL;
+      if (is_array($bundle)) {
+        $bundle = reset($bundle);
+      }
+      if ($entity_type && $bundle) {
+        $field_definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions($entity_type, $bundle);
+        if (isset($field_definitions[$image_field])) {
+          $field_def = $field_definitions[$image_field];
+          if ($field_def->getType() === 'image') {
+            $is_valid = TRUE;
+          }
         }
       }
+    }
+
+    // 2. Champ entity_reference vers media (géré par getTextAndMediaFields avec relations)
+    if (isset($fields_media[$image_field])) {
+      $is_valid = TRUE;
+    }
+
+    if (!$is_valid) {
+      $form_state->setErrorByName('image_field', $this->t('The selected field must be an image or a media reference.'));
     }
   }
 
