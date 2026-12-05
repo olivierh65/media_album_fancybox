@@ -27,6 +27,18 @@ class AlbumFancyboxGallery extends StylePluginBase {
   use ProcessAlbumTrait;
 
   /**
+   * Get available image style options for the select list.
+   */
+  protected function getImageStyleOptions(): array {
+    $options = [];
+    $image_styles = \Drupal::entityTypeManager()->getStorage('image_style')->loadMultiple();
+    foreach ($image_styles as $style) {
+      $options[$style->id()] = $style->label() . ' (' . $style->id() . ')';
+    }
+    return $options;
+  }
+
+  /**
    * The file URL generator service.
    *
    * @var \Drupal\Core\File\FileUrlGeneratorInterface
