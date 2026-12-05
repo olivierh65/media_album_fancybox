@@ -153,6 +153,27 @@ class AlbumFancyboxGallery extends StylePluginBase {
       '#required' => TRUE,
     ];
 
+    $form['image']['image_thumbnail_style'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Thumbnail image style'),
+      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
+      '#default_value' => $this->options['image']['image_thumbnail_style'] ?? '',
+      '#required' => FALSE,
+    ];
+
+    $form['image']['image_url_mode'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Image URL mode'),
+      '#description' => $this->t('How to generate the full image URL. "derivative" = image style derivative (on-demand generation). "original" = secure proxy URL (no derivative, original file via /media/secure/{fid}). "secure_style" = secure image style proxy (/media/secure/style/{style}/{fid}).'),
+      '#options' => [
+        'derivative' => $this->t('Derivative (image style, on-demand generation)'),
+        'original' => $this->t('Original file (secure proxy, no derivative)'),
+        'secure_style' => $this->t('Secure image style proxy (on-demand, via proxy)'),
+      ],
+      '#default_value' => $this->options['image']['image_url_mode'] ?? 'derivative',
+      '#required' => TRUE,
+    ];
+
     $form['image']['captions'] = [
       '#type' => 'checkbox',
       '#title' => $this->t('Display captions'),

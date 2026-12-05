@@ -429,12 +429,13 @@ trait ProcessAlbumTrait {
         }
 
         $uri = $file->getFileUri();
+        $fid = $file->id();
         $original_url = $this->fileUrlGenerator->generateAbsoluteString($uri);
         $thumbnail_url = $this->buildStyledUrl($uri, $original_url, $thumbnail_style_name);
 
         return [
           // 'url'       => $original_url,
-          'url'       => $this->buildImageUrl($uri, $original_url, $image_style_name),
+          'url'       => $this->buildImageUrl($uri, $original_url, $image_style_name, $fid),
           'mime_type' => $file->getMimeType(),
           'alt'       => $item->get('alt')->getValue() ?? '',
           'title'     => $item->get('title')->getValue() ?? '',
@@ -491,11 +492,48 @@ trait ProcessAlbumTrait {
   }
 
   /**
-   * Factorise la génération d'URL stylisée pour éviter la duplication.
+   * Generate the full image URL based on the configured mode.
+   *
+   * Modes:
+   * - 'derivative': Image style derivative (on-demand generation via Drupal).
+   * - 'original': Secure proxy URL (/media/secure/{fid}) - original file, no derivative.
+   * - 'secure_style': Secure image style proxy (/media/secure/style/{style}/{fid}) - derivative via proxy.
    */
-  private function buildImageUrl(string $uri, string $fallback, ?string $style_name = NULL): string {
+  private function buildImageUrl(string $uri, string $fallback, ?string $style_name = NULL, ?int $fid = NULL): string {
+    // Determine the URL mode.
+    $url_mode = $this->options['image']['image_url_mode'] ?? 'derivative';
+
+    if ($url_mode === 'original') {
+      // Use secure proxy URL for original file: /media/secure/{fid}
+      if ($fid !== NULL) {
+        $url = \Drupal::url('media_album_s3.file_proxy', ['fid' => $fid], ['absolute' => TRUE]);
+        if ($url) {
+          return $url;
+        }
+      }
+      // Fallback to original URL if fid not available.
+      return $fallback;
+    }
+
+    if ($url_mode === 'secure_style') {
+      // Use secure image style proxy: /media/secure/style/{style}/{fid}
+      if ($style_name === NULL) {
+        $style_name = $this->options['image']['image_thumbnail_style'] ?? '';
+      }
+      if ($style_name && $fid !== NULL) {
+        $url = \Drupal::url('media_album_s3.style_proxy', [
+          'image_style' => $style_name,
+          'fid' => $fid,
+        ], ['absolute' => TRUE]);
+        if ($url) {
+          return $url;
+        }
+      }
+      // Fallback to derivative.
+    }
+
+    // Default: derivative (image style).
     if ($style_name === NULL) {
-      // Legacy fallback for displays not using per-album configuration.
       $style_name = 'media_album_av';
     }
     if (!$style_name) {

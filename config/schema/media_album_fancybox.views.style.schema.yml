@@ -12,6 +12,10 @@ views.style.media_album_fancybox_gallery:
         image_thumbnail_style:
           type: string
           label: 'Thumbnail image style'
+        image_url_mode:
+          type: string
+          label: 'Image URL mode'
+          description: 'How to generate the full image URL. "derivative" uses image style (on-demand generation). "original" uses secure proxy URL (no derivative). "secure_style" uses secure image style proxy.'
         captions:
           type: boolean
           label: 'Display captions'
