@@ -506,7 +506,7 @@ trait ProcessAlbumTrait {
     if ($url_mode === 'original') {
       // Use secure proxy URL for original file: /media/secure/{fid}
       if ($fid !== NULL) {
-        $url = \Drupal::url('media_album_s3.file_proxy', ['fid' => $fid], ['absolute' => TRUE]);
+        $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.file_proxy', ['fid' => $fid], ['absolute' => TRUE]);
         if ($url) {
           return $url;
         }
@@ -521,7 +521,7 @@ trait ProcessAlbumTrait {
         $style_name = $this->options['image']['image_thumbnail_style'] ?? '';
       }
       if ($style_name && $fid !== NULL) {
-        $url = \Drupal::url('media_album_s3.style_proxy', [
+        $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.style_proxy', [
           'image_style' => $style_name,
           'fid' => $fid,
         ], ['absolute' => TRUE]);
