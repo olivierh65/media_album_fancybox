@@ -11,11 +11,14 @@ views.style.media_album_fancybox_gallery:
           label: 'Image field'
         image_thumbnail_style:
           type: string
-          label: 'Thumbnail image style'
+          label: 'Thumbnail image style (carousel)'
+        image_full_style:
+          type: string
+          label: 'Full image style (lightbox)'
         image_url_mode:
           type: string
           label: 'Image URL mode'
-          description: 'How to generate the full image URL. "derivative" uses image style (on-demand generation). "original" uses secure proxy URL (no derivative). "secure_style" uses secure image style proxy.'
+          description: 'How to generate the full image URL. "derivative" = image style derivative (on-demand generation). "original" = secure proxy URL (no derivative, original file via /media/secure/{fid}). "secure_style" = secure image style proxy (/media/secure/style/{style}/{fid}).'
         captions:
           type: boolean
           label: 'Display captions'

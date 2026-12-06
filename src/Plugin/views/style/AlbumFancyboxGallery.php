@@ -167,9 +167,19 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $form['image']['image_thumbnail_style'] = [
       '#type' => 'select',
-      '#title' => $this->t('Thumbnail image style'),
+      '#title' => $this->t('Thumbnail image style (carousel)'),
+      '#description' => $this->t('Image style used for thumbnails in the gallery carousel/grid.'),
       '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
       '#default_value' => $this->options['image']['image_thumbnail_style'] ?? '',
+      '#required' => FALSE,
+    ];
+
+    $form['image']['image_full_style'] = [
+      '#type' => 'select',
+      '#title' => $this->t('Full image style (lightbox)'),
+      '#description' => $this->t('Image style used for the full-size image in the lightbox. Should be larger than the thumbnail style.'),
+      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
+      '#default_value' => $this->options['image']['image_full_style'] ?? '',
       '#required' => FALSE,
     ];
 

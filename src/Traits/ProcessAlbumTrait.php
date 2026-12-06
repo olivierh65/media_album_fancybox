@@ -229,6 +229,14 @@ trait ProcessAlbumTrait {
       $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity);
     }
 
+    // Fallback to view-level defaults if not set per album.
+    if (!$album_image_style) {
+      $album_image_style = $this->options['image']['image_full_style'] ?? '';
+    }
+    if (!$album_thumbnail_style) {
+      $album_thumbnail_style = $this->options['image']['image_thumbnail_style'] ?? '';
+    }
+
     // Construction des données média.
     $medias      = [];
     $first_media = NULL;
@@ -518,7 +526,8 @@ trait ProcessAlbumTrait {
     if ($url_mode === 'secure_style') {
       // Use secure image style proxy: /media/secure/style/{style}/{fid}
       if ($style_name === NULL) {
-        $style_name = $this->options['image']['image_thumbnail_style'] ?? '';
+        // Use full image style for secure proxy as well.
+        $style_name = $this->options['image']['image_full_style'] ?? $this->options['image']['image_thumbnail_style'] ?? '';
       }
       if ($style_name && $fid !== NULL) {
         $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.style_proxy', [
@@ -534,7 +543,8 @@ trait ProcessAlbumTrait {
 
     // Default: derivative (image style).
     if ($style_name === NULL) {
-      $style_name = 'media_album_av';
+      // Use full image style for the main image URL.
+      $style_name = $this->options['image']['image_full_style'] ?? 'media_album_av';
     }
     if (!$style_name) {
       return $fallback;
