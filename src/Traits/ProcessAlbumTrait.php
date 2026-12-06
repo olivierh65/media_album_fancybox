@@ -225,16 +225,27 @@ trait ProcessAlbumTrait {
     $album_image_style = NULL;
     $album_thumbnail_style = NULL;
     if (isset($this->groupingConfigService)) {
-      $album_image_style = $this->groupingConfigService->getNodeImageStyleConfig($parent_entity);
-      $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity);
+      // Read only the explicitly configured per-album styles. The service
+      // must not inject its own default here, otherwise the view-level
+      // styles below ("Full image style (lightbox)" and "Thumbnail image
+      // style (carousel)") would never be used.
+      $album_image_style = $this->groupingConfigService->getNodeImageStyleConfig($parent_entity, FALSE);
+      $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity, FALSE);
     }
 
-    // Fallback to view-level defaults if not set per album.
+    // Fallback order: per-album override, then view-level style, then the
+    // module's historical default.
     if (!$album_image_style) {
       $album_image_style = $this->options['image']['image_full_style'] ?? '';
     }
+    if (!$album_image_style && isset($this->groupingConfigService)) {
+      $album_image_style = $this->groupingConfigService->getNodeImageStyleConfig($parent_entity);
+    }
     if (!$album_thumbnail_style) {
       $album_thumbnail_style = $this->options['image']['image_thumbnail_style'] ?? '';
+    }
+    if (!$album_thumbnail_style && isset($this->groupingConfigService)) {
+      $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity);
     }
 
     // Construction des données média.
