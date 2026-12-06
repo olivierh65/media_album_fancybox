@@ -1429,7 +1429,6 @@ display:
           uses_fields: true
           image:
             image_field: field_media_album_av_media
-            image_thumbnail_style: medium
             captions: true
             title_field: title
             author_field: field_media_album_av_author

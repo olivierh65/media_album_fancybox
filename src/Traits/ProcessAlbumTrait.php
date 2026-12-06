@@ -9,6 +9,7 @@ use Drupal\media\MediaInterface;
 use Drupal\image\Entity\ImageStyle;
 use Drupal\views\Plugin\views\field\EntityField;
 use Drupal\field\Entity\FieldStorageConfig;
+use Drupal\Core\StreamWrapper\StreamWrapperManager;
 
 /**
  * Provides reusable logic for albums.
@@ -225,27 +226,17 @@ trait ProcessAlbumTrait {
     $album_image_style = NULL;
     $album_thumbnail_style = NULL;
     if (isset($this->groupingConfigService)) {
-      // Read only the explicitly configured per-album styles. The service
-      // must not inject its own default here, otherwise the view-level
-      // styles below ("Full image style (lightbox)" and "Thumbnail image
-      // style (carousel)") would never be used.
+      // Read explicitly configured per-album styles.
       $album_image_style = $this->groupingConfigService->getNodeImageStyleConfig($parent_entity, FALSE);
       $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity, FALSE);
     }
 
-    // Fallback order: per-album override, then view-level style, then the
-    // module's historical default.
+    // Fallback to hardcoded defaults (no view-level fallback).
     if (!$album_image_style) {
-      $album_image_style = $this->options['image']['image_full_style'] ?? '';
-    }
-    if (!$album_image_style && isset($this->groupingConfigService)) {
-      $album_image_style = $this->groupingConfigService->getNodeImageStyleConfig($parent_entity);
+      $album_image_style = 'media_album_av';
     }
     if (!$album_thumbnail_style) {
-      $album_thumbnail_style = $this->options['image']['image_thumbnail_style'] ?? '';
-    }
-    if (!$album_thumbnail_style && isset($this->groupingConfigService)) {
-      $album_thumbnail_style = $this->groupingConfigService->getNodeThumbnailStyleConfig($parent_entity);
+      $album_thumbnail_style = 'medium';
     }
 
     // Construction des données média.
@@ -260,7 +251,7 @@ trait ProcessAlbumTrait {
       if (!$source_field) {
         continue;
       }
-      $media_data = $this->buildMediaItemData($media, $source_field, $album_image_style, $album_thumbnail_style);
+      $media_data = $this->buildMediaItemData($media, $source_field, $album_image_style, $album_thumbnail_style, $parent_entity->id());
       if ($media_data) {
         if (!empty($media_caption_config)) {
           $media_caption = $this->resolveCaptionValue($media, $media_caption_config);
@@ -354,7 +345,7 @@ trait ProcessAlbumTrait {
     : '';
 
     // Build media item data based on type.
-    $media_data = $this->buildMediaItemData($media, $source_field);
+    $media_data = $this->buildMediaItemData($media, $source_field, NULL, NULL, NULL);
 
     if (!$media_data) {
       \Drupal::logger('album_gallery')->warning('Failed to build media data for media @id', ['@id' => $media->id()]);
@@ -426,76 +417,76 @@ trait ProcessAlbumTrait {
    * @return array|null
    *   The media item data or NULL on error.
    */
-  private function buildMediaItemData(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL): ?array {
-    // NOTE: per-album gallery visibility is enforced upstream via
-    // hasMediaAccessFromRow() which reads in_album_gallery from the
-    // album->media link item. The former global
-    // field_media_album_av_in_gallery check was removed: visibility is
-    // now per-album, not per-media.
+   private function buildMediaItemData(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL, ?int $album_id = NULL): ?array {
+     // NOTE: per-album gallery visibility is enforced upstream via
+     // hasMediaAccessFromRow() which reads in_album_gallery from the
+     // album->media link item. The former global
+     // field_media_album_av_in_gallery check was removed: visibility is
+     // now per-album, not per-media.
 
-    $plugin_id = $media->getSource()->getPluginId();
+     $plugin_id = $media->getSource()->getPluginId();
 
-    switch ($plugin_id) {
-      case 'image':
-        // Seuls champs nécessaires : le source field (fid + alt + title)
-        if ($media->get($source_field)->isEmpty()) {
-          return NULL;
-        }
-        $item = $media->get($source_field)->first();
-        $file = $item->entity;
-        if (!$file instanceof FileInterface) {
-          return NULL;
-        }
+     switch ($plugin_id) {
+       case 'image':
+         // Seuls champs nécessaires : le source field (fid + alt + title)
+         if ($media->get($source_field)->isEmpty()) {
+           return NULL;
+         }
+         $item = $media->get($source_field)->first();
+         $file = $item->entity;
+         if (!$file instanceof FileInterface) {
+           return NULL;
+         }
 
-        $uri = $file->getFileUri();
-        $fid = $file->id();
-        $original_url = $this->fileUrlGenerator->generateAbsoluteString($uri);
-        $thumbnail_url = $this->buildStyledUrl($uri, $original_url, $thumbnail_style_name);
+         $uri = $file->getFileUri();
+         $fid = $file->id();
+         $original_url = $this->fileUrlGenerator->generateAbsoluteString($uri);
+         $thumbnail_url = $this->buildStyledUrl($uri, $original_url, $thumbnail_style_name);
 
-        return [
-          // 'url'       => $original_url,
-          'url'       => $this->buildImageUrl($uri, $original_url, $image_style_name, $fid),
-          'mime_type' => $file->getMimeType(),
-          'alt'       => $item->get('alt')->getValue() ?? '',
-          'title'     => $item->get('title')->getValue() ?? '',
-          'thumbnail' => $thumbnail_url,
-          'media_id'  => $media->id(),
-          'loading'   => 'lazy',
-        ];
+         return [
+           // 'url'       => $original_url,
+           'url'       => $this->buildImageUrl($uri, $original_url, $image_style_name, $fid),
+           'mime_type' => $file->getMimeType(),
+           'alt'       => $item->get('alt')->getValue() ?? '',
+           'title'     => $item->get('title')->getValue() ?? '',
+           'thumbnail' => $thumbnail_url,
+           'media_id'  => $media->id(),
+           'loading'   => 'lazy',
+         ];
 
-      case 'video_file':
-        if ($media->get($source_field)->isEmpty()) {
-          return NULL;
-        }
-        $file = $media->get($source_field)->entity;
-        if (!$file instanceof FileInterface) {
-          return NULL;
-        }
+       case 'video_file':
+         if ($media->get($source_field)->isEmpty()) {
+           return NULL;
+         }
+         $file = $media->get($source_field)->entity;
+         if (!$file instanceof FileInterface) {
+           return NULL;
+         }
 
-        // Thumbnail : uniquement le champ 'thumbnail', pas de rendu complet.
-        $thumbnail_url = $this->buildVideoThumbnailUrl($media, $thumbnail_style_name);
+         // Thumbnail : utiliser ThumbnailStorage pour albumav://
+         $thumbnail_url = $this->buildVideoThumbnailUrl($media, $thumbnail_style_name, $album_id);
 
-        return [
-          'url'       => $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri()),
-          'mime_type' => $file->getMimeType(),
-          'thumbnail' => $thumbnail_url,
-          'title'     => $media->get($source_field)->first()->get('description')->getValue() ?? '',
-          'media_id'  => $media->id(),
-          'loading'   => 'lazy',
-          'preload'   => 'none',
-        ];
-    }
+         return [
+           'url'       => $this->fileUrlGenerator->generateAbsoluteString($file->getFileUri()),
+           'mime_type' => $file->getMimeType(),
+           'thumbnail' => $thumbnail_url,
+           'title'     => $media->get($source_field)->first()->get('description')->getValue() ?? '',
+           'media_id'  => $media->id(),
+           'loading'   => 'lazy',
+           'preload'   => 'none',
+         ];
+     }
 
-    return NULL;
-  }
+     return NULL;
+   }
 
   /**
    * Factorise la génération d'URL stylisée pour éviter la duplication.
    */
   private function buildStyledUrl(string $uri, string $fallback, ?string $style_name = NULL): string {
     if ($style_name === NULL) {
-      // Keep compatibility with old Views style option.
-      $style_name = $this->options['image']['image_thumbnail_style'] ?? '';
+      // Option C: album-level styles only; default to medium thumbnail.
+      $style_name = 'medium';
     }
     if (!$style_name) {
       return $fallback;
@@ -537,8 +528,8 @@ trait ProcessAlbumTrait {
     if ($url_mode === 'secure_style') {
       // Use secure image style proxy: /media/secure/style/{style}/{fid}
       if ($style_name === NULL) {
-        // Use full image style for secure proxy as well.
-        $style_name = $this->options['image']['image_full_style'] ?? $this->options['image']['image_thumbnail_style'] ?? '';
+        // Option C: album-level styles only; default to full image style.
+        $style_name = 'media_album_av';
       }
       if ($style_name && $fid !== NULL) {
         $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.style_proxy', [
@@ -554,8 +545,8 @@ trait ProcessAlbumTrait {
 
     // Default: derivative (image style).
     if ($style_name === NULL) {
-      // Use full image style for the main image URL.
-      $style_name = $this->options['image']['image_full_style'] ?? 'media_album_av';
+      // Option C: album-level styles only; default to full image style.
+      $style_name = 'media_album_av';
     }
     if (!$style_name) {
       return $fallback;
@@ -620,20 +611,47 @@ trait ProcessAlbumTrait {
   /**
    *
    */
-  private function buildVideoThumbnailUrl(MediaInterface $media, ?string $thumbnail_style_name = NULL): string {
-    if ($media->get('thumbnail')->isEmpty()) {
-      return $this->getDefaultImageUrl('Video_error.png');
-    }
-    $thumbnail = $media->get('thumbnail')->entity;
-    if (!$thumbnail instanceof FileInterface) {
-      return $this->getDefaultImageUrl('Video_error.png');
-    }
-    return $this->buildStyledUrl(
-        $thumbnail->getFileUri(),
-      $this->fileUrlGenerator->generateAbsoluteString($thumbnail->getFileUri()),
-      $thumbnail_style_name
-    );
-  }
+   private function buildVideoThumbnailUrl(MediaInterface $media, ?string $thumbnail_style_name = NULL, ?int $album_id = NULL): string {
+     $source_field = $this->getSourceField($media);
+     if (!$source_field || $media->get($source_field)->isEmpty()) {
+       return $this->getDefaultImageUrl('Video_error.png');
+     }
+     $file = $media->get($source_field)->entity;
+     if (!$file instanceof FileInterface) {
+       return $this->getDefaultImageUrl('Video_error.png');
+     }
+
+     $source_uri = $file->getFileUri();
+     if (StreamWrapperManager::getScheme($source_uri) !== 'albumav') {
+       // Non-albumav videos: fallback to media thumbnail field.
+       if ($media->get('thumbnail')->isEmpty()) {
+         return $this->getDefaultImageUrl('Video_error.png');
+       }
+       $thumbnail = $media->get('thumbnail')->entity;
+       if (!$thumbnail instanceof FileInterface) {
+         return $this->getDefaultImageUrl('Video_error.png');
+       }
+       return $this->buildStyledUrl(
+         $thumbnail->getFileUri(),
+         $this->fileUrlGenerator->generateAbsoluteString($thumbnail->getFileUri()),
+         $thumbnail_style_name
+       );
+     }
+
+     // Use ThumbnailStorage to get the correct video thumbnail URI (local vs S3).
+     $thumbnail_uri = $this->thumbnailStorage->getVideoThumbnailUri($source_uri, $album_id);
+
+      // Check if thumbnail exists (file system may be S3).
+      if (!file_exists($thumbnail_uri)) {
+        return $this->getDefaultImageUrl('Video_error.png');
+      }
+
+     return $this->buildStyledUrl(
+       $thumbnail_uri,
+       $this->fileUrlGenerator->generateAbsoluteString($thumbnail_uri),
+       $thumbnail_style_name
+     );
+   }
 
   
 
