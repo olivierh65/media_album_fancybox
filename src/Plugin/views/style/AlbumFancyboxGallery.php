@@ -6,10 +6,11 @@ use Drupal\media_album_av\Service\SecureTokenService;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Plugin\views\style\StylePluginBase;
 use Drupal\Core\File\FileUrlGeneratorInterface;
-use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\media_album_av_common\Service\AlbumGroupingConfigService;
+use Drupal\media_album_s3\Service\ThumbnailStorage;
 use Drupal\node\Entity\Node;
 use Drupal\Component\Utility\Crypt;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\media_album_fancybox\Traits\ProcessAlbumTrait;
 
 /**
@@ -54,6 +55,14 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
 
   /**
+   * The thumbnail storage service.
+   *
+   * @var \Drupal\media_album_s3\Service\ThumbnailStorage
+   */
+  protected ThumbnailStorage $thumbnailStorage;
+
+
+  /**
    * {@inheritdoc}
    */
   protected $usesRowPlugin = TRUE;
@@ -87,11 +96,16 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The plugin implementation definition.
    * @param \Drupal\Core\File\FileUrlGeneratorInterface $file_url_generator
    *   The file URL generator service.
+   * @param \Drupal\media_album_av_common\Service\AlbumGroupingConfigService $grouping_config_service
+   *   The album grouping config service.
+   * @param \Drupal\media_album_s3\Service\ThumbnailStorage $thumbnail_storage
+   *   The thumbnail storage service.
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, ThumbnailStorage $thumbnail_storage) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->fileUrlGenerator = $file_url_generator;
     $this->groupingConfigService = $grouping_config_service;
+    $this->thumbnailStorage = $thumbnail_storage;
   }
 
   /**
@@ -103,7 +117,8 @@ class AlbumFancyboxGallery extends StylePluginBase {
         $plugin_id,
         $plugin_definition,
         $container->get('file_url_generator'),
-        $container->get('media_album_av_common.album_grouping_config')
+        $container->get('media_album_av_common.album_grouping_config'),
+        $container->get('media_album_s3.thumbnail_storage')
     );
   }
 
@@ -163,24 +178,6 @@ class AlbumFancyboxGallery extends StylePluginBase {
       '#options' => $fields_media,
       '#default_value' => $this->options['image']['image_field'],
       '#required' => TRUE,
-    ];
-
-    $form['image']['image_thumbnail_style'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Thumbnail image style (carousel)'),
-      '#description' => $this->t('Image style used for thumbnails in the gallery carousel/grid.'),
-      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
-      '#default_value' => $this->options['image']['image_thumbnail_style'] ?? '',
-      '#required' => FALSE,
-    ];
-
-    $form['image']['image_full_style'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Full image style (lightbox)'),
-      '#description' => $this->t('Image style used for the full-size image in the lightbox. Should be larger than the thumbnail style.'),
-      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
-      '#default_value' => $this->options['image']['image_full_style'] ?? '',
-      '#required' => FALSE,
     ];
 
     $form['image']['image_url_mode'] = [
@@ -312,7 +309,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
       ]);
     }
 
-    ['width' => $max_width, 'height' => $max_height] = $this->getImageStyleDimensions($this->options['image']['image_thumbnail_style'] ?? '');
+    ['width' => $max_width, 'height' => $max_height] = $this->getImageStyleDimensions('medium');
 
     $fancybox_version = (string) ($this->options['fancybox']['version'] ?? '4');
     $fancybox_library = $fancybox_version === '6'

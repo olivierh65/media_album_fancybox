@@ -32,6 +32,29 @@ function media_album_fancybox_views_query_alter(\Drupal\views\ViewExecutable $vi
     $query->query()->addMetaData('entity_type', 'node');
   }
 }
+
+/**
+ * Implements hook_views_pre_execute().
+ */
+function media_album_fancybox_views_pre_execute(\Drupal\views\ViewExecutable $view): void {
+  if ($view->id() === 'media_album_av') {
+    \Drupal::logger('media_album_fancybox')->notice('Pre execute: build_info query = @query', [
+      '@query' => substr($view->build_info['query']->__toString(), 0, 200),
+    ]);
+  }
+}
+
+/**
+ * Implements hook_views_post_execute().
+ */
+function media_album_fancybox_views_post_execute(\Drupal\views\ViewExecutable $view): void {
+  if ($view->id() === 'media_album_av') {
+    \Drupal::logger('media_album_fancybox')->notice('Post execute: result count = @count, total_rows = @total', [
+      '@count' => count($view->result),
+      '@total' => $view->total_rows,
+    ]);
+  }
+}
 function media_album_fancybox_theme(array $existing, string $type, string $theme, string $path): array {
   return [
     'media_album_fancybox_gallery' => [
