@@ -947,60 +947,6 @@ trait ProcessAlbumTrait {
     }
     /* ********************************* */
     return [$text_fields, $media_fields, $taxo_fields];
-
-    $entity_type_id = $view->getBaseEntityType()->id();
-    // Retreive bundle from view filters options.
-    $bundle = $view->display_handler->getOption('filters')['type']['value'] ?? NULL;
-    if (is_array($bundle)) {
-      $bundle = reset($bundle);
-    }
-
-    // 2. load field definitions for the entity and bundle.
-    $field_definitions = \Drupal::service('entity_field.manager')->getFieldDefinitions($entity_type_id, $bundle);
-
-    // 3. Browse fields in the view and match with definitions.
-    foreach ($view->display_handler->getHandlers('field') as $field_id => $handler) {
-      $field_name = $handler->field ?? NULL;
-      if ($field_name && isset($field_definitions[$field_name])) {
-        $field_def = $field_definitions[$field_name];
-        $type = $field_def->getType();
-
-        // 4. test field type.
-        if (in_array($type, ['string', 'text', 'text_long', 'text_with_summary'])) {
-          $text_fields[$field_name] = (string) $field_def->getLabel();
-        }
-        elseif (
-              $type === 'entity_reference' &&
-              $field_def->getSetting('target_type') === 'media'
-          ) {
-          $media_fields[$field_name] = (string) $field_def->getLabel();
-        }
-        elseif (
-              $type === 'entity_reference' &&
-              $field_def->getSetting('target_type') === 'taxonomy_term'
-          ) {
-          $taxo_fields[$field_name] = (string) $field_def->getLabel();
-        }
-      }
-      else {
-        // Pas de fieldDefinition → champ calculé ou relation virtuelle
-        // On peut essayer de deviner à partir du plugin_id ou table.
-        $plugin_id = $handler->getPluginId();
-
-        if (in_array($plugin_id, ['entity_reference_label'])) {
-          $taxo_fields[$field_name] = $handler->adminLabel() ?: $field_name;
-        }
-        elseif (in_array($plugin_id, ['field', 'media_album_av_unified_media'])) {
-          $media_fields[$field_name] = $handler->adminLabel() ?: $field_name;
-        }
-        else {
-          // Par défaut, on peut le considérer comme texte.
-          $text_fields[$field_name] = $handler->adminLabel() ?: $field_name;
-        }
-      }
-    }
-
-    return [$text_fields, $media_fields, $taxo_fields];
   }
 
   /**
