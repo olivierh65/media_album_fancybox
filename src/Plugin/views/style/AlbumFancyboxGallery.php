@@ -7,7 +7,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Plugin\views\style\StylePluginBase;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\media_album_av_common\Service\AlbumGroupingConfigService;
-use Drupal\media_album_s3\Service\ThumbnailStorage;
+use Drupal\media_album_av_common\Service\DerivativePlacementService;
 use Drupal\node\Entity\Node;
 use Drupal\Component\Utility\Crypt;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -55,11 +55,11 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
 
   /**
-   * The thumbnail storage service.
+   * The derivative placement service (av_common placement policy).
    *
-   * @var \Drupal\media_album_s3\Service\ThumbnailStorage
+   * @var \Drupal\media_album_av_common\Service\DerivativePlacementService
    */
-  protected ThumbnailStorage $thumbnailStorage;
+  protected DerivativePlacementService $derivativePlacement;
 
 
   /**
@@ -98,14 +98,14 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The file URL generator service.
    * @param \Drupal\media_album_av_common\Service\AlbumGroupingConfigService $grouping_config_service
    *   The album grouping config service.
-   * @param \Drupal\media_album_s3\Service\ThumbnailStorage $thumbnail_storage
-   *   The thumbnail storage service.
+   * @param \Drupal\media_album_av_common\Service\DerivativePlacementService $derivative_placement
+   *   The derivative placement service (av_common, no S3 dependency).
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, ThumbnailStorage $thumbnail_storage) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->fileUrlGenerator = $file_url_generator;
     $this->groupingConfigService = $grouping_config_service;
-    $this->thumbnailStorage = $thumbnail_storage;
+    $this->derivativePlacement = $derivative_placement;
   }
 
   /**
@@ -118,7 +118,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
         $plugin_definition,
         $container->get('file_url_generator'),
         $container->get('media_album_av_common.album_grouping_config'),
-        $container->get('media_album_s3.thumbnail_storage')
+        $container->get('media_album_av_common.derivative_placement')
     );
   }
 
