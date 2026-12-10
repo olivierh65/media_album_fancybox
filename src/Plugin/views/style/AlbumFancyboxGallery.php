@@ -871,13 +871,20 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
       // Médias de cet album indexés par MID pour lookup rapide dans les sous-groupes.
       // Filtrer par droits d'accès (colonnes allowed_roles/allowed_users dans la row).
+      $account = \Drupal::currentUser();
       $album_medias = [];
       foreach ($rows as $row) {
         $mid = $row->media_field_data_node__field_media_album_av_media_mid ?? NULL;
         if ($mid && isset($all_media_entities[(int) $mid])) {
-          // Vérifier l'accès via les colonnes de la row.
-          if ($this->hasMediaAccessFromRow($row)) {
-            $album_medias[(int) $mid] = $all_media_entities[(int) $mid];
+          // Vérifier l'accès via les colonnes de la row, puis via les
+          // règles de délivrance des fichiers (média visible OU album
+          // visible) : sans cela, un album entier auquel l'utilisateur
+          // n'a pas accès est rendu avec des couvertures/items en 403
+          // (cadres et titres vides en frontend).
+          $media_entity = $all_media_entities[(int) $mid];
+          if ($this->hasMediaAccessFromRow($row)
+            && $this->canViewMediaInAlbum($media_entity, $node, $account)) {
+            $album_medias[(int) $mid] = $media_entity;
           }
         }
       }
@@ -947,6 +954,23 @@ class AlbumFancyboxGallery extends StylePluginBase {
     }
 
     return $all_groups;
+  }
+
+  /**
+   * Whether a media belongs in the generated list for this account.
+   *
+   * Delegates to the shared media_album_av_common.album_media_access
+   * service (per-link restrictions + media-or-album visibility, the
+   * same rule as file delivery); falls back to the plain media-or-album
+   * view rule when the service is unavailable.
+   */
+  protected function canViewMediaInAlbum($media, $node, $account): bool {
+    if (\Drupal::service('module_handler')->moduleExists('media_album_av_common')
+      && \Drupal::hasService('media_album_av_common.album_media_access')) {
+      return \Drupal::service('media_album_av_common.album_media_access')
+        ->canViewMediaInAlbum($media, $node, $account);
+    }
+    return $media->access('view', $account) || $node->access('view', $account);
   }
 
   /**

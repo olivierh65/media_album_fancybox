@@ -3,7 +3,24 @@
   with Flexbox at all levels for a responsive layout.
   Uses Fancybox for lightbox functionality.
 #}
+{# Outputs one '1' per media held by the group (recursively, subgroups
+   included): |length > 0 when the group must be rendered. Groups/albums
+   without any media (media deleted, or none visible to the current
+   user) must render nothing at all. Whitespace-controlled so the output
+   contains only those markers. #}
+{% macro count_medias(group) -%}
+{%- for album in group.albums|default([]) -%}
+{%- for media in album.medias|default([]) -%}1{%- endfor -%}
+{%- endfor -%}
+{%- for subgroup in group.subgroups|default([]) -%}
+{{- _self.count_medias(subgroup) -}}
+{%- endfor -%}
+{%- endmacro %}
+
 {% macro render_group_recursive(group, options, parent_id, level) %}
+
+	{# Nothing at all when this group holds no media (recursively). #}
+	{% if _self.count_medias(group)|length > 0 %}
 
 	{# ---- Group item (for Flexbox of the parent) ---- #}
 	<div class="flexbox-item group-item level-{{ level }}" data-level="{{ level }}">
@@ -35,6 +52,7 @@
 				{# ---- ALBUMS OF THE GROUP ---- #}
 				{% if has_albums %}
 					{% for album in group.albums %}
+						{% if album.medias|default([])|length > 0 %}
 						{% set security_query = 's_t=' ~ album.s_token ~ '&s_id=' ~ album.s_id ~ '&n_id=' ~ album.nid %}
 
 						<div class="flexbox-item album-item">
@@ -103,6 +121,7 @@
 							{% endif %}
 
 						</div>
+						{% endif %}
 					{% endfor %}
 				{% endif %}
 
@@ -117,6 +136,7 @@
 		{% endif %}
 
 	</div>
+	{% endif %}
 
 {% endmacro %}
 
@@ -137,7 +157,7 @@
 	{% set root_id = 'flexbox-root-' ~ random() %}
 	<div class="flexbox-container flexbox-root" id="{{ root_id }}" data-level="root">
 
-		{% if groups|length > 0 %}
+		{% if macros.count_medias({'subgroups': groups})|length > 0 %}
 			{% for group in groups %}
 				{{ macros.render_group_recursive(group, options, root_id, 0) }}
 			{% endfor %}
