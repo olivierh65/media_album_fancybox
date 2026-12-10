@@ -55,7 +55,7 @@ trait ProcessAlbumTrait {
    * @return array
    *   Normalized structure for Twig.
    */
-  private function processGroupRecursive(array $groups, array &$build, array &$album_settings, int $depth = 0, $idx = 0, array $preloaded_medias = []) {
+  private function processGroupRecursive(array $groups, array &$build, array &$album_settings, int $depth = 0, $idx = 0, ?array $preloaded_medias = NULL) {
 
     $processed = [];
 
@@ -115,7 +115,26 @@ trait ProcessAlbumTrait {
    * @return array|null
    *   The album data or NULL on error.
    */
-  private function buildAlbumDataFromGroup($rows, $group_index, array &$album_group_settings, array $preloaded_medias = []): ?array {
+  /**
+   * Whether a media belongs in a list generated for the current user.
+   *
+   * Delegates to the shared media_album_av_common.album_media_access
+   * service when the album node is known; falls back to the plain
+   * media-or-album view rule otherwise. Single place to adjust if the
+   * visibility rule evolves (see AlbumMediaAccessService).
+   */
+  private function canViewMediaInAlbumContext($media, $parent_entity, $account): bool {
+    if ($parent_entity instanceof \Drupal\node\NodeInterface
+      && \Drupal::service('module_handler')->moduleExists('media_album_av_common')
+      && \Drupal::hasService('media_album_av_common.album_media_access')) {
+      return \Drupal::service('media_album_av_common.album_media_access')
+        ->canViewMediaInAlbum($media, $parent_entity, $account);
+    }
+    return $media->access('view', $account)
+      || ($parent_entity instanceof \Drupal\node\NodeInterface && $parent_entity->access('view', $account));
+  }
+
+  private function buildAlbumDataFromGroup($rows, $group_index, array &$album_group_settings, ?array $preloaded_medias = NULL): ?array {
 
     $first_row = NULL;
 
@@ -170,8 +189,13 @@ trait ProcessAlbumTrait {
     }
 
     // Récupération des médias : filtrer les pré-chargés par les IDs du groupe.
+    // $preloaded_medias === NULL : aucun préchargement fourni par l'appelant
+    // (chargement direct). Un tableau vide fourni par l'appelant signifie
+    // au contraire « tout a été filtré » (accès) : ne surtout pas retomber
+    // sur un chargement non filtré, sinon l'album réapparaît avec des
+    // médias inaccessibles (cadre + titre vides côté frontend).
     $media_entities = [];
-    if (!empty($ordered_group_media_ids) && !empty($preloaded_medias)) {
+    if (!empty($ordered_group_media_ids) && $preloaded_medias !== NULL) {
       foreach ($ordered_group_media_ids as $mid) {
         if (isset($preloaded_medias[$mid])) {
           $media_entities[] = $preloaded_medias[$mid];
@@ -179,19 +203,44 @@ trait ProcessAlbumTrait {
       }
     }
     elseif (!empty($ordered_group_media_ids)) {
-      $media_entities = array_values(
-        \Drupal::entityTypeManager()->getStorage('media')->loadMultiple($ordered_group_media_ids)
-      );
+      // No preload supplied: load by ID, but keep only medias the current
+      // user may actually see (media view or containing album view) —
+      // same rule as file delivery, otherwise inaccessible albums are
+      // rendered with covers/items answering 403.
+      $account = \Drupal::currentUser();
+      $media_entities = array_values(array_filter(
+        \Drupal::entityTypeManager()->getStorage('media')->loadMultiple($ordered_group_media_ids),
+        fn($media) => $this->canViewMediaInAlbumContext($media, $parent_entity, $account)
+      ));
     }
 
-    // Fallback : lecture depuis le champ de l'entité parente.
-    if (empty($media_entities)) {
+    // Fallback (aucun ID issu des rows) : lecture depuis le champ de
+    // l'entité parente, avec le même filtrage d'accès par lien que le
+    // préchargement (visibilité galerie + accès de l'item).
+    if (empty($media_entities) && empty($ordered_group_media_ids)) {
+      $account = \Drupal::currentUser();
       $seen = [];
       foreach ($rows as $row) {
         if (empty($row->_entity) || !$row->_entity->hasField('field_media_album_av_media')) {
           continue;
         }
-        foreach ($row->_entity->get('field_media_album_av_media')->referencedEntities() as $media) {
+        foreach ($row->_entity->get('field_media_album_av_media') as $link_item) {
+          $media = $link_item->entity ?? NULL;
+          if (!$media) {
+            continue;
+          }
+          // Same rule as the preload (shared service): per-link
+          // restrictions were checked above; media-or-album visibility
+          // is delegated to media_album_av_common.album_media_access.
+          if (!$this->canViewMediaInAlbumContext($media, $row->_entity, $account)) {
+            continue;
+          }
+          if (method_exists($link_item, 'isInAlbumGallery') && !$link_item->isInAlbumGallery()) {
+            continue;
+          }
+          if (method_exists($link_item, 'access') && !$link_item->access($account)) {
+            continue;
+          }
           $mid = (int) $media->id();
           if (!isset($seen[$mid])) {
             $seen[$mid] = TRUE;
