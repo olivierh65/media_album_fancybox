@@ -470,7 +470,20 @@ trait ProcessAlbumTrait {
    * @return array|null
    *   The media item data or NULL on error.
    */
-   private function buildMediaItemData(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL, ?int $album_id = NULL): ?array {
+     private function buildMediaItemData(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL, ?int $album_id = NULL): ?array {
+    try {
+      return $this->buildMediaItemDataUnchecked($media, $source_field, $image_style_name, $thumbnail_style_name, $album_id);
+    }
+    catch (\Drupal\Core\File\Exception\InvalidStreamWrapperException) {
+      // The source file's scheme has no registered stream wrapper
+      // (e.g. albumav:// files while media_album_s3 is disabled): skip
+      // this media instead of failing the whole gallery render.
+      \Drupal::logger('album_gallery')->warning('Skipping media @mid: no stream wrapper registered for its file scheme.', ['@mid' => $media->id()]);
+      return NULL;
+    }
+  }
+
+  private function buildMediaItemDataUnchecked(MediaInterface $media, string $source_field, ?string $image_style_name = NULL, ?string $thumbnail_style_name = NULL, ?int $album_id = NULL): ?array {
      // NOTE: per-album gallery visibility is enforced upstream via
      // hasMediaAccessFromRow() which reads in_album_gallery from the
      // album->media link item. The former global
@@ -516,7 +529,7 @@ trait ProcessAlbumTrait {
            return NULL;
          }
 
-         // Thumbnail : utiliser ThumbnailStorage pour albumav://
+         // Thumbnail : URI calculee par le service de placement (av_common).
          $thumbnail_url = $this->buildVideoThumbnailUrl($media, $thumbnail_style_name, $album_id);
 
          return [
@@ -559,37 +572,35 @@ trait ProcessAlbumTrait {
    *
    * Modes:
    * - 'derivative': Image style derivative (on-demand generation via Drupal).
-   * - 'original': Secure proxy URL (/media/secure/{fid}) - original file, no derivative.
-   * - 'secure_style': Secure image style proxy (/media/secure/style/{style}/{fid}) - derivative via proxy.
+   * - 'original': Original file URL via its stream wrapper (secure proxy
+   *   URL for albumav://, /system/files/… for private://, direct for public://).
+   * - 'secure_style': Derivative at its placement URI, same wrapper URL.
+   *
+   * URLs always go through the file URL generator on the URI, letting
+   * the scheme's stream wrapper decide the external URL — this module
+   * never builds media_album_s3 proxy routes itself, so it keeps
+   * working when media_album_s3 is disabled (albumav:// files then
+   * simply have no registered wrapper).
    */
   private function buildImageUrl(string $uri, string $fallback, ?string $style_name = NULL, ?int $fid = NULL): string {
     // Determine the URL mode.
     $url_mode = $this->options['image']['image_url_mode'] ?? 'derivative';
 
     if ($url_mode === 'original') {
-      // Use secure proxy URL for original file: /media/secure/{fid}
-      if ($fid !== NULL) {
-        $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.file_proxy', ['fid' => $fid], ['absolute' => TRUE]);
-        if ($url) {
-          return $url;
-        }
-      }
-      // Fallback to original URL if fid not available.
-      return $fallback;
+      $url = $this->fileUrlGenerator->generateString($uri);
+      return $url !== '' ? $url : $fallback;
     }
 
     if ($url_mode === 'secure_style') {
-      // Use secure image style proxy: /media/secure/style/{style}/{fid}
       if ($style_name === NULL) {
         // Option C: album-level styles only; default to full image style.
         $style_name = 'media_album_av';
       }
-      if ($style_name && $fid !== NULL) {
-        $url = \Drupal::service('url_generator')->generateFromRoute('media_album_s3.style_proxy', [
-          'image_style' => $style_name,
-          'fid' => $fid,
-        ], ['absolute' => TRUE]);
-        if ($url) {
+      $style = $style_name ? ImageStyle::load($style_name) : NULL;
+      if ($style) {
+        $derivative_uri = $this->derivativePlacement->getDerivativeUri($style, $uri);
+        $url = $this->fileUrlGenerator->generateString($derivative_uri);
+        if ($url !== '') {
           return $url;
         }
       }
@@ -691,8 +702,8 @@ trait ProcessAlbumTrait {
        );
      }
 
-     // Use ThumbnailStorage to get the correct video thumbnail URI (local vs S3).
-     $thumbnail_uri = $this->thumbnailStorage->getVideoThumbnailUri($source_uri, $album_id);
+     // Use the placement service to get the correct video thumbnail URI (local vs S3).
+     $thumbnail_uri = $this->derivativePlacement->getVideoThumbnailUri($source_uri, $album_id);
 
       // Check if thumbnail exists (file system may be S3).
       if (!file_exists($thumbnail_uri)) {
