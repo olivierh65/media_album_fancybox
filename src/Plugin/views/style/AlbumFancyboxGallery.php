@@ -960,15 +960,21 @@ class AlbumFancyboxGallery extends StylePluginBase {
    * Whether a media belongs in the generated list for this account.
    *
    * Delegates to the shared media_album_av_common.album_media_access
-   * service (per-link restrictions + media-or-album visibility, the
-   * same rule as file delivery); falls back to the plain media-or-album
-   * view rule when the service is unavailable.
+   * service (per-link restrictions + published media); falls back to
+   * the plain node->link->media cascade when the service is unavailable.
+   * Album containers are often not directly viewable by members, so
+   * node/media `view` access must not gate the frontend list.
    */
   protected function canViewMediaInAlbum($media, $node, $account): bool {
     if (\Drupal::service('module_handler')->moduleExists('media_album_av_common')
       && \Drupal::hasService('media_album_av_common.album_media_access')) {
       return \Drupal::service('media_album_av_common.album_media_access')
         ->canViewMediaInAlbum($media, $node, $account);
+    }
+    // Published album node: nodeaccess/grants rules apply (standard API).
+    // Unpublished containers stay exempt (see AlbumMediaAccessService).
+    if ($node->isPublished() && !$node->access('view', $account)) {
+      return FALSE;
     }
     return $media->access('view', $account) || $node->access('view', $account);
   }
