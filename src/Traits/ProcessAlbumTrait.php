@@ -130,6 +130,10 @@ trait ProcessAlbumTrait {
       return \Drupal::service('media_album_av_common.album_media_access')
         ->canViewMediaInAlbum($media, $parent_entity, $account);
     }
+    if ($parent_entity instanceof \Drupal\node\NodeInterface
+      && $parent_entity->isPublished() && !$parent_entity->access('view', $account)) {
+      return FALSE;
+    }
     return $media->access('view', $account)
       || ($parent_entity instanceof \Drupal\node\NodeInterface && $parent_entity->access('view', $account));
   }
