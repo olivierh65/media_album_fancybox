@@ -172,6 +172,91 @@
   }
 
   /**
+   * Adds a ▶ badge on the thumbnail-strip (Thumbs) entries of video slides.
+   *
+   * The thumbnail images themselves are never modified: the badge is a
+   * purely DOM/CSS overlay appended to the generated thumb element,
+   * matched to its slide by index (v6: .f-thumbs__slide[index],
+   * v4: .fancybox__thumb[data-index]).
+   */
+  function markVideoThumbs(instance) {
+    try {
+      const carousel =
+        (typeof instance.getCarousel === "function" && instance.getCarousel()) ||
+        instance.Carousel ||
+        instance;
+      const slides =
+        carousel && typeof carousel.getSlides === "function"
+          ? carousel.getSlides()
+          : [];
+      const containerEl =
+        (instance.$container && instance.$container[0]) ||
+        instance.container ||
+        document;
+      // Fancybox 6: .f-thumbs carousel whose slides are
+      // .f-thumbs__slide[index] wrapping a <button class="f-html|f-image">.
+      // Fancybox 4: .fancybox__thumbs strip of .fancybox__thumb[data-index].
+      const thumbsWrap =
+        containerEl.querySelector(".f-thumbs") ||
+        containerEl.querySelector(".fancybox__thumbs") ||
+        containerEl;
+      const v6Slides = thumbsWrap.querySelectorAll(".f-thumbs__slide");
+      const v4Thumbs = thumbsWrap.querySelectorAll(".fancybox__thumb");
+
+      function slideIsVideo(index, thumb) {
+        const slide = slides[index];
+        const type = slide && slide.type ? String(slide.type) : "";
+        if (type === "html5video" || type === "video") {
+          return true;
+        }
+        if (!thumb) {
+          return false;
+        }
+        // DOM signals, by version:
+        // - v6: our item.thumbClass marker copied onto the thumb slide.
+        // - v4: the thumb slide itself carries has-html5video (copied
+        //   from the main slide type), and thumbClass may land on the
+        //   inner .fancybox__thumb div instead of the slide wrapper.
+        // NB: do NOT use the v6 button's f-html class as a signal: the
+        // Carousel adds it to every thumb button, photos included.
+        return !!(
+          thumb.classList.contains("fancybox-thumb--video") ||
+          thumb.classList.contains("has-html5video") ||
+          thumb.querySelector(".fancybox-thumb--video, .has-html5video")
+        );
+      }
+
+      function findThumb(index) {
+        return (
+          thumbsWrap.querySelector('.f-thumbs__slide[index="' + index + '"]') ||
+          thumbsWrap.querySelector('[data-index="' + index + '"]') ||
+          v6Slides[index] ||
+          v4Thumbs[index] ||
+          null
+        );
+      }
+
+      const count = Math.max(slides.length, v6Slides.length, v4Thumbs.length);
+      for (let index = 0; index < count; index++) {
+        const thumb = findThumb(index);
+        if (!slideIsVideo(index, thumb)) {
+          continue;
+        }
+        if (!thumb || thumb.querySelector(".fancybox-video-badge")) {
+          continue;
+        }
+        const badge = document.createElement("span");
+        badge.className = "fancybox-video-badge";
+        badge.setAttribute("aria-hidden", "true");
+        badge.textContent = "▶";
+        thumb.appendChild(badge);
+      }
+    } catch (error) {
+      // Best effort: the thumbs strip simply stays unmarked.
+    }
+  }
+
+  /**
    * Video.js 10 markup for a local video.
    *
    * Fancybox replaces {{src}} and {{poster}}. The large centre play button
@@ -340,6 +425,10 @@
                 // (YouTube/Vimeo), which would render the file in an iframe.
                 if (mediaType === "video") {
                   item.type = "html5video";
+                  // Copied by Fancybox onto the generated thumb element
+                  // (.f-thumbs__slide in v6): a reliable video marker
+                  // for markVideoThumbs(), whatever slide.type becomes.
+                  item.thumbClass = "fancybox-thumb--video";
 
                   // Fancybox 4 does not infer the source format when the
                   // type is provided explicitly, so provide it ourselves.
@@ -396,8 +485,13 @@
                 // Always restart videos from the beginning when their slide
                 // becomes active, and stop videos from previous slides.
                 on: {
-                  "Carousel.change": (instance) => resetActiveVideo(instance),
+                  ready: (instance) => markVideoThumbs(instance),
+                  "Carousel.change": (instance) => {
+                    resetActiveVideo(instance);
+                    markVideoThumbs(instance);
+                  },
                   "Carousel.contentReady": (instance, carousel, slide) => {
+                    markVideoThumbs(instance);
                     if (
                       typeof instance.isCurrentSlide !== "function" ||
                       instance.isCurrentSlide(slide)
@@ -421,8 +515,15 @@
                   },
                 },
                 on: {
-                  "Carousel.change": (instance) => resetActiveVideo(instance),
-                  done: (instance, slide) => resetSlideVideo(slide),
+                  ready: (instance) => markVideoThumbs(instance),
+                  "Carousel.change": (instance) => {
+                    resetActiveVideo(instance);
+                    markVideoThumbs(instance);
+                  },
+                  done: (instance, slide) => {
+                    markVideoThumbs(instance);
+                    resetSlideVideo(slide);
+                  },
                 },
               };
 
