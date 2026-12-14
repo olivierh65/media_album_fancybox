@@ -267,12 +267,16 @@ trait ProcessAlbumTrait {
     // @todo verifier la recuperation des auteurs.
     $author = $this->getNodeAuthors($parent_entity);
 
-    // Caption: read configured caption field from per-node grouping config.
+    // Caption configs: read configured caption fields from per-node
+    // grouping config. Both may designate an album field ([A]) or a
+    // media field ([M]); resolution happens below, once the cover media
+    // is known, with cross-entity fallback (the provider returns ''
+    // when the config source does not match the given entity).
     $caption = '';
+    $caption_config = '';
     $media_caption_config = '';
     if (isset($this->groupingConfigService)) {
       $caption_config = $this->groupingConfigService->getNodeCaptionFieldConfig($parent_entity);
-      $caption = $this->resolveCaptionValue($parent_entity, $caption_config);
       $media_caption_config = $this->groupingConfigService->getNodeMediaCaptionFieldConfig($parent_entity);
     }
 
@@ -308,6 +312,11 @@ trait ProcessAlbumTrait {
       if ($media_data) {
         if (!empty($media_caption_config)) {
           $media_caption = $this->resolveCaptionValue($media, $media_caption_config);
+          if ($media_caption === '') {
+            // Caption designated an album field ([A]), or a legacy
+            // field absent/empty on this media: read it from the album.
+            $media_caption = $this->resolveCaptionValue($parent_entity, $media_caption_config);
+          }
           if ($media_caption !== '') {
             // Keep compatibility with existing Twig that reads media.description.
             // @todo refactor Twig to read media.caption and remove this duplication.
@@ -321,6 +330,15 @@ trait ProcessAlbumTrait {
 
     if (empty($medias) || !$first_media) {
       return NULL;
+    }
+
+    // Cover caption: album field first, then the cover media's field
+    // ([M] configs resolve to '' on the node, and vice versa).
+    if (!empty($caption_config)) {
+      $caption = $this->resolveCaptionValue($parent_entity, $caption_config);
+      if ($caption === '') {
+        $caption = $this->resolveCaptionValue($first_media, $caption_config);
+      }
     }
 
     $album_id = 'album-group-' . $group_index;
@@ -644,9 +662,18 @@ trait ProcessAlbumTrait {
       return '';
     }
 
-    // Parse "type|field_name" or plain "field_name".
-    if (str_contains($caption_config, '|')) {
-      [, $field_name] = explode('|', $caption_config, 2);
+    // Parse "source|type|field_name", legacy "type|field_name", or
+    // plain "field_name". Source 'a' = album/node, 'm' = media.
+    $parts = explode('|', $caption_config);
+    if (count($parts) === 3 && in_array($parts[0], ['a', 'm'], TRUE)) {
+      $expected = $parts[0] === 'a' ? 'node' : 'media';
+      if ($entity->getEntityTypeId() !== $expected) {
+        return '';
+      }
+      $field_name = $parts[2];
+    }
+    elseif (str_contains($caption_config, '|')) {
+      $field_name = $parts[count($parts) - 1];
     }
     else {
       $field_name = $caption_config;
