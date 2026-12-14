@@ -7,6 +7,7 @@ use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Plugin\views\style\StylePluginBase;
 use Drupal\Core\File\FileUrlGeneratorInterface;
 use Drupal\media_album_av_common\Service\AlbumGroupingConfigService;
+use Drupal\media_album_av_common\Service\CaptionFieldsProvider;
 use Drupal\media_album_av_common\Service\DerivativePlacementService;
 use Drupal\node\Entity\Node;
 use Drupal\Component\Utility\Crypt;
@@ -61,6 +62,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
    */
   protected DerivativePlacementService $derivativePlacement;
 
+  /**
+   * The shared caption fields provider (caption resolution).
+   *
+   * @var \Drupal\media_album_av_common\Service\CaptionFieldsProvider
+   */
+  protected CaptionFieldsProvider $captionFieldsProvider;
+
 
   /**
    * {@inheritdoc}
@@ -100,12 +108,15 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The album grouping config service.
    * @param \Drupal\media_album_av_common\Service\DerivativePlacementService $derivative_placement
    *   The derivative placement service (av_common, no S3 dependency).
+   * @param \Drupal\media_album_av_common\Service\CaptionFieldsProvider $caption_fields_provider
+   *   The shared caption fields provider.
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement, CaptionFieldsProvider $caption_fields_provider) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->fileUrlGenerator = $file_url_generator;
     $this->groupingConfigService = $grouping_config_service;
     $this->derivativePlacement = $derivative_placement;
+    $this->captionFieldsProvider = $caption_fields_provider;
   }
 
   /**
@@ -118,7 +129,8 @@ class AlbumFancyboxGallery extends StylePluginBase {
         $plugin_definition,
         $container->get('file_url_generator'),
         $container->get('media_album_av_common.album_grouping_config'),
-        $container->get('media_album_av_common.derivative_placement')
+        $container->get('media_album_av_common.derivative_placement'),
+        $container->get('media_album_av_common.caption_fields')
     );
   }
 
