@@ -442,7 +442,10 @@ trait ProcessAlbumTrait {
       if (!$field->isEmpty()) {
         $first_item = $field->first();
         // Handle entity reference fields (e.g. user reference).
-        if (method_exists($first_item, 'entity') && $first_item->entity) {
+        // 'entity' is a magic property of EntityReferenceItem, not a
+        // method: method_exists() was always false, hence the fallback
+        // to ->value (empty) and authors never resolved from a taxonomy.
+        if ($first_item instanceof \Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItemInterface && !empty($first_item->entity)) {
           return $first_item->entity->label() ?? '';
         }
         return (string) ($first_item->value ?? '');
@@ -653,23 +656,34 @@ trait ProcessAlbumTrait {
       return '';
     }
 
+    // Source unique (common): the former local copy guarded the entity
+    // reference branch with method_exists($first, 'entity'), which is
+    // always false ('entity' is a magic property, not a method), so
+    // taxonomy captions resolved to '' and were never transmitted.
+    if (isset($this->captionFieldsProvider)) {
+      return $this->captionFieldsProvider->resolveCaptionValue($entity, $caption_config);
+    }
+
     $field = $entity->get($field_name);
     if ($field->isEmpty()) {
       return '';
     }
 
-    $first = $field->first();
-    // Entity reference (taxonomy term): return label.
-    if (method_exists($first, 'entity') && $first->entity) {
-      return (string) ($first->entity->label() ?? '');
+    $labels = [];
+    foreach ($field as $item) {
+      if ($item instanceof \Drupal\Core\Field\Plugin\Field\FieldType\EntityReferenceItemInterface && !empty($item->entity)) {
+        $labels[] = (string) ($item->entity->label() ?? '');
+        continue;
+      }
+      if (($item instanceof DateTimeItem) && isset($item->value) && $item->date) {
+        return $item->date->format('d/m/Y');
+      }
+      $value = (string) ($item->value ?? '');
+      if ($value !== '') {
+        return $value;
+      }
     }
-    // Date field: format the date value.
-    if (isset($first->value) && ($first instanceof DateTimeItem)) {
-      // @todo gérer les formats de date configurables, pas juste d/m/Y.
-      return $first->date->format('d/m/Y') ?? '';
-    }
-    // Text / string fields.
-    return (string) ($first->value ?? '');
+    return implode(', ', array_filter($labels));
   }
 
   /**
