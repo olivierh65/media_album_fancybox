@@ -728,13 +728,14 @@ trait ProcessAlbumTrait {
 
      $source_uri = $file->getFileUri();
      if (StreamWrapperManager::getScheme($source_uri) !== 'albumav') {
-       // Non-albumav videos: fallback to media thumbnail field.
-       if ($media->get('thumbnail')->isEmpty()) {
-         return $this->getDefaultImageUrl('Video_error.png');
+       // Non-albumav videos: fallback to media thumbnail field. A thumbnail
+       // pointing to Drupal's generic media icon is not a real thumbnail yet.
+       if (!media_album_av_common_has_real_thumbnail($media)) {
+         return media_album_av_common_video_placeholder_url();
        }
        $thumbnail = $media->get('thumbnail')->entity;
        if (!$thumbnail instanceof FileInterface) {
-         return $this->getDefaultImageUrl('Video_error.png');
+         return media_album_av_common_video_placeholder_url();
        }
        return $this->buildStyledUrl(
          $thumbnail->getFileUri(),
