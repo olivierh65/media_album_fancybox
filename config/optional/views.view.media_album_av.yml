@@ -4,7 +4,7 @@ status: true
 dependencies:
   config:
     - field.storage.media.field_media_album_av_author
-    - field.storage.media.field_media_album_av_category
+    - field.storage.media.field_media_album_av_moment
     - field.storage.node.field_media_album_av_authors
     - field.storage.node.field_media_album_av_date
     - field.storage.node.field_media_album_av_description
@@ -1297,10 +1297,10 @@ display:
           multi_type: separator
           separator: ', '
           field_api_classes: false
-        field_media_album_av_category:
-          id: field_media_album_av_category
-          table: media__field_media_album_av_category
-          field: field_media_album_av_category
+        field_media_album_av_moment:
+          id: field_media_album_av_moment
+          table: media__field_media_album_av_moment
+          field: field_media_album_av_moment
           relationship: field_media_album_av_media
           group_type: group
           admin_label: ''
@@ -1473,7 +1473,7 @@ display:
         - user.permissions
       tags:
         - 'config:field.storage.media.field_media_album_av_author'
-        - 'config:field.storage.media.field_media_album_av_category'
+        - 'config:field.storage.media.field_media_album_av_moment'
         - 'config:field.storage.node.field_media_album_av_authors'
         - 'config:field.storage.node.field_media_album_av_date'
         - 'config:field.storage.node.field_media_album_av_description'
