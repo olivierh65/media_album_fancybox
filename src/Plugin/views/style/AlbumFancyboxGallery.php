@@ -643,7 +643,19 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // Collect all NIDs from albums to build configuration map once.
     $this->collectNidsForConfiguration($groups, $nid_to_config);
 
-    // Sort the groups using the configuration.
+    // Plusieurs albums affichés : utiliser la hiérarchie globale définie
+    // dans les settings de media_album_av (un album peut avoir sa propre
+    // hiérarchie, inadaptée au regroupement de plusieurs albums).
+    if (count($nid_to_config) > 1
+      && !empty($this->groupingConfigService->getMultiAlbumGroupingFields())) {
+      return $this->sortGroupsRecursive(
+        $groups,
+        [],
+        $this->groupingConfigService->getMultiAlbumGroupingTermOrder()
+      );
+    }
+
+    // Sort the groups using the per-album configuration.
     return $this->sortGroupsRecursive($groups, $nid_to_config);
   }
 
@@ -683,11 +695,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The groups to sort.
    * @param array $nid_to_config
    *   Map of NID => configuration.
+   * @param string[] $priority_term_order
+   *   Ordre de termes prioritaire (hiérarchie multi-albums), optionnel.
    *
    * @return array
    *   The sorted groups.
    */
-  private function sortGroupsRecursive(array $groups, array $nid_to_config): array {
+  private function sortGroupsRecursive(array $groups, array $nid_to_config, array $priority_term_order = []): array {
     // First, collect the NID for this level (from first album if any).
     $nid = NULL;
     foreach ($groups as $group) {
@@ -716,6 +730,10 @@ class AlbumFancyboxGallery extends StylePluginBase {
         }
       }
     }
+    // Ordre multi-albums prioritaire (settings globaux).
+    foreach ($priority_term_order as $rendered_label) {
+      $config_order[$rendered_label] = $position++;
+    }
 
     // Build two arrays: positioned and unpositioned groups.
     $positioned = [];
@@ -725,9 +743,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
       $title = trim(strip_tags($group['title'] ?? ''));
 
       if (isset($config_order[$title])) {
-        // Position this group at its configured position.
+        // Position this group at its configured position. Several albums can
+        // share the same group title (e.g. same Event Group): merge them
+        // instead of overwriting the previous one.
         $pos = $config_order[$title];
-        $positioned[$pos] = $group;
+        $positioned[$pos] = isset($positioned[$pos])
+          ? $this->mergeGroups($positioned[$pos], $group)
+          : $group;
       }
       else {
         // Groups not in config go to unpositioned.
@@ -750,11 +772,39 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // Recursively sort subgroups.
     foreach ($sorted as &$group) {
       if (!empty($group['subgroups'])) {
-        $group['subgroups'] = $this->sortGroupsRecursive($group['subgroups'], $nid_to_config);
+        $group['subgroups'] = $this->sortGroupsRecursive($group['subgroups'], $nid_to_config, $priority_term_order);
       }
     }
 
     return $sorted;
+  }
+
+  /**
+   * Merge two groups with the same title (same taxonomy term).
+   *
+   * Albums and subgroups coming from different album hierarchies are
+   * appended, and subgroups with the same title are merged recursively.
+   */
+  private function mergeGroups(array $base, array $extra): array {
+    $base['albums'] = array_merge($base['albums'] ?? [], $extra['albums'] ?? []);
+    $base['subgroups'] = $this->mergeSubgroups($base['subgroups'] ?? [], $extra['subgroups'] ?? []);
+    return $base;
+  }
+
+  /**
+   * Merge subgroup lists by title, recursively.
+   */
+  private function mergeSubgroups(array $base, array $extra): array {
+    $merged = [];
+    foreach (array_merge($base, $extra) as $subgroup) {
+      $title = (string) ($subgroup['title'] ?? '');
+      if (!isset($merged[$title])) {
+        $merged[$title] = $subgroup;
+        continue;
+      }
+      $merged[$title] = $this->mergeGroups($merged[$title], $subgroup);
+    }
+    return array_values($merged);
   }
 
   /**
@@ -809,6 +859,12 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $total      = count($grouped_by_nid);
     $total_mids = count($all_mids);
+
+    // Plusieurs albums : une seule hiérarchie globale s'applique à tous
+    // (définie dans les settings de media_album_av).
+    $multi_grouping_fields = $total > 1
+      ? $this->groupingConfigService->getMultiAlbumGroupingFields()
+      : [];
 
     // Mettre à jour avec les totaux maintenant connus.
     if ($tempstore) {
@@ -901,8 +957,11 @@ class AlbumFancyboxGallery extends StylePluginBase {
         }
       }
 
-      // ÉTAPE 4 : Sous-groupement spécifique à ce node.
-      $node_grouping_fields = $this->groupingConfigService->getAlbumGroupingFields($node);
+      // ÉTAPE 4 : Sous-groupement spécifique à ce node (ou hiérarchie
+      // globale quand plusieurs albums sont affichés).
+      $node_grouping_fields = !empty($multi_grouping_fields)
+        ? $multi_grouping_fields
+        : $this->groupingConfigService->getAlbumGroupingFields($node);
 
       if (!empty($node_grouping_fields)) {
         // Groupement par champs de taxonomie du média.
