@@ -86,3 +86,35 @@ function media_album_fancybox_update_10001(): string {
 
   return implode(' ', $messages);
 }
+
+/**
+ * Renames the media Category field to Moment in the Fancybox view.
+ */
+function media_album_fancybox_update_10002(): string {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return t('View media_album_av not found; nothing to do.');
+  }
+  $replace = static function ($value) use (&$replace) {
+    if (is_array($value)) {
+      $result = [];
+      foreach ($value as $key => $child) {
+        $new_key = is_string($key)
+          ? str_replace(['media_album_av_category', 'Category'], ['media_album_av_moment', 'Moment'], $key)
+          : $key;
+        $result[$new_key] = $replace($child);
+      }
+      return $result;
+    }
+    if (is_string($value)) {
+      return str_replace(
+        ['media_album_av_category', 'Category'],
+        ['media_album_av_moment', 'Moment'],
+        $value
+      );
+    }
+    return $value;
+  };
+  $config->setData($replace($config->getRawData()))->save();
+  return t('Renamed Category to Moment in the media_album_av view.');
+}
