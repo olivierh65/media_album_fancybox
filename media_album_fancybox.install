@@ -118,3 +118,145 @@ function media_album_fancybox_update_10002(): string {
   $config->setData($replace($config->getRawData()))->save();
   return t('Renamed Category to Moment in the media_album_av view.');
 }
+
+/**
+ * Repairs missing/disabled view relationships on the Fancybox album view.
+ *
+ * @return bool
+ *   TRUE when the view was changed.
+ */
+function _media_album_fancybox_repair_album_view_relationships(): bool {
+  $view = \Drupal::entityTypeManager()->getStorage('view')->load('media_album_av');
+  if (!$view) {
+    return FALSE;
+  }
+
+  $displays = $view->get('display');
+  $options = $displays['media_album_av']['display_options'] ?? [];
+  $relationships = $options['relationships'] ?? [];
+  $changed = FALSE;
+
+  foreach ([
+    'field_media_album_av_media_allowed_roles',
+    'field_media_album_av_media_allowed_users',
+    'field_media_album_av_media_in_album_gallery',
+  ] as $invalid_relationship) {
+    if (isset($relationships[$invalid_relationship])) {
+      unset($relationships[$invalid_relationship]);
+      $changed = TRUE;
+    }
+  }
+
+  if (!isset($relationships['field_media_album_av_media'])) {
+    $relationships['field_media_album_av_media'] = [
+      'id' => 'field_media_album_av_media',
+      'table' => 'node__field_media_album_av_media',
+      'field' => 'field_media_album_av_media',
+      'relationship' => 'none',
+      'group_type' => 'group',
+      'admin_label' => 'field_media_album_av_media : Media',
+      'plugin_id' => 'standard',
+      'required' => FALSE,
+    ];
+    $changed = TRUE;
+  }
+
+  if ($changed) {
+    $options['relationships'] = $relationships;
+    $displays['media_album_av']['display_options'] = $options;
+    $view->set('display', $displays);
+    $view->save();
+  }
+
+  return $changed;
+}
+
+/**
+ * Renames Category identifiers to Moment in the Fancybox album view.
+ *
+ * @return bool
+ *   TRUE when the view config was changed.
+ */
+function _media_album_fancybox_rename_album_view_category_to_moment(): bool {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return FALSE;
+  }
+  $data = $config->getRawData();
+  $replace = static function ($value) use (&$replace) {
+    if (is_array($value)) {
+      $result = [];
+      foreach ($value as $key => $child) {
+        $new_key = is_string($key)
+          ? str_replace(['media_album_av_category', 'Category'], ['media_album_av_moment', 'Moment'], $key)
+          : $key;
+        $result[$new_key] = $replace($child);
+      }
+      return $result;
+    }
+    if (is_string($value)) {
+      return str_replace(
+        ['media_album_av_category', 'Category'],
+        ['media_album_av_moment', 'Moment'],
+        $value
+      );
+    }
+    return $value;
+  };
+  $renamed = $replace($data);
+  if ($renamed === $data) {
+    return FALSE;
+  }
+  $config->setData($renamed)->save();
+  return TRUE;
+}
+
+/**
+ * Restores or repairs the Fancybox album view after the Moment migration.
+ *
+ * On sites where media_album_av_update_10315 deleted the legacy Category
+ * field storage while the view still referenced it, the config dependency
+ * system could delete views.view.media_album_av. The render endpoint then
+ * returns "View not found" (HTTP 404). This update recreates the missing
+ * view from optional config, re-enables it if needed, repairs relationships
+ * and renames remaining Category identifiers.
+ */
+function media_album_fancybox_update_10003(): string {
+  $config_name = 'views.view.media_album_av';
+  $messages = [];
+  $view_storage = \Drupal::entityTypeManager()->getStorage('view');
+  $view = $view_storage->load('media_album_av');
+
+  if (!$view) {
+    $module_path = \Drupal::service('extension.list.module')->getPath('media_album_fancybox');
+    $file_storage = new FileStorage($module_path . '/config/optional', StorageInterface::DEFAULT_COLLECTION);
+    $data = $file_storage->read($config_name);
+    if (!$data) {
+      return t('Could not read @name from media_album_fancybox/config/optional.', ['@name' => $config_name]);
+    }
+    $view = $view_storage->createFromStorageRecord($data);
+    if (!$view->isInstallable()) {
+      return t('Could not restore @name: the node_field_data base table is not available.', ['@name' => $config_name]);
+    }
+    $view->trustData()->save();
+    $messages[] = t('Recreated missing @name view.', ['@name' => $config_name]);
+  }
+  elseif (!$view->status()) {
+    $view->enable();
+    $view->save();
+    $messages[] = t('Re-enabled @name view.', ['@name' => $config_name]);
+  }
+
+  if (_media_album_fancybox_repair_album_view_relationships()) {
+    $messages[] = t('Repaired relationships in @name view.', ['@name' => $config_name]);
+  }
+  if (_media_album_fancybox_rename_album_view_category_to_moment()) {
+    $messages[] = t('Renamed Category to Moment in @name view.', ['@name' => $config_name]);
+  }
+
+  if ($messages) {
+    \Drupal::service('router.builder')->rebuild();
+  }
+
+  return implode(' ', array_map('strval', $messages)) ?: t('@name view already exists and is healthy.', ['@name' => $config_name]);
+}
