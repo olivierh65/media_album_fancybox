@@ -260,3 +260,77 @@ function media_album_fancybox_update_10003(): string {
 
   return implode(' ', array_map('strval', $messages)) ?: t('@name view already exists and is healthy.', ['@name' => $config_name]);
 }
+
+/**
+ * Adds the Event Group field to the Fancybox album view.
+ *
+ * Multi-album grouping can group by Event Group, but Views can only group on
+ * fields exposed by the view. The field is added without touching the other
+ * view settings (pager, Fancybox options, ...).
+ */
+function media_album_fancybox_update_10004(): string {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return t('View media_album_av not found; nothing to do.');
+  }
+  $data = $config->getRawData();
+  $display = 'media_album_av';
+  $fields = $data['display'][$display]['display_options']['fields'] ?? [];
+  if (isset($fields['field_media_album_av_event_group'])) {
+    return t('Event Group field already present in media_album_av view.');
+  }
+  if (!isset($fields['field_media_album_av_event'])) {
+    return t('Event field missing from media_album_av view; cannot add Event Group.');
+  }
+
+  $event_group = $fields['field_media_album_av_event'];
+  $event_group['id'] = 'field_media_album_av_event_group';
+  $event_group['table'] = 'node__field_media_album_av_event_group';
+  $event_group['field'] = 'field_media_album_av_event_group';
+
+  $new_fields = [];
+  foreach ($fields as $key => $value) {
+    if ($key === 'field_media_album_av_event') {
+      $new_fields['field_media_album_av_event_group'] = $event_group;
+    }
+    $new_fields[$key] = $value;
+  }
+  $data['display'][$display]['display_options']['fields'] = $new_fields;
+
+  $dependencies = $data['dependencies']['config'] ?? [];
+  $dependencies[] = 'field.storage.node.field_media_album_av_event_group';
+  $data['dependencies']['config'] = array_values(array_unique($dependencies));
+
+  $tags = $data['display'][$display]['cache_metadata']['tags'] ?? [];
+  $tags[] = 'config:field.storage.node.field_media_album_av_event_group';
+  $data['display'][$display]['cache_metadata']['tags'] = array_values(array_unique($tags));
+
+  $config->setData($data)->save();
+  return t('Added Event Group field to the media_album_av view.');
+}
+
+/**
+ * Removes the pager from the Fancybox album view.
+ *
+ * The gallery renders every media of every album for the requested Event
+ * (or all Events). A pager (e.g. 10 items) truncates the result set and hides
+ * most albums, so the display must use "none".
+ */
+function media_album_fancybox_update_10005(): string {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return t('View media_album_av not found; nothing to do.');
+  }
+  $data = $config->getRawData();
+  $display = 'media_album_av';
+  $pager = $data['display'][$display]['display_options']['pager'] ?? [];
+  if (($pager['type'] ?? '') === 'none') {
+    return t('media_album_av view already has no pager.');
+  }
+  $data['display'][$display]['display_options']['pager'] = [
+    'type' => 'none',
+    'options' => ['offset' => (int) ($pager['options']['offset'] ?? 0)],
+  ];
+  $config->setData($data)->save();
+  return t('Removed the pager from the media_album_av view.');
+}
