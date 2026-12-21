@@ -13,6 +13,7 @@ media_album_fancybox.menu_open:
     display_id: 'media_album_av'
   requirements:
     _permission: 'access content'
+    _custom_access: 'media_album_fancybox.album_gallery_access:access'
     term_id: '\d+|all'
 
 media_album_fancybox.render:
