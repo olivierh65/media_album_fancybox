@@ -334,3 +334,71 @@ function media_album_fancybox_update_10005(): string {
   $config->setData($data)->save();
   return t('Removed the pager from the media_album_av view.');
 }
+
+/**
+ * Adds the visu_public access column to the Fancybox album view.
+ *
+ * The gallery access filter falls back to the album->media link item when
+ * the column is not selected, but selecting it keeps the fast path active
+ * and makes the per-link public flag visible to Views.
+ */
+function media_album_fancybox_update_10006(): string {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return t('View media_album_av not found; nothing to do.');
+  }
+  $data = $config->getRawData();
+  $display = 'media_album_av';
+  $fields = $data['display'][$display]['display_options']['fields'] ?? [];
+  if (isset($fields['field_media_album_av_media_visu_public'])) {
+    return t('Public visibility field already present in media_album_av view.');
+  }
+  if (!isset($fields['field_media_album_av_media_in_album_gallery'])) {
+    return t('Gallery visibility field missing from media_album_av view; cannot add Public visibility.');
+  }
+
+  $visu_public = $fields['field_media_album_av_media_in_album_gallery'];
+  $visu_public['id'] = 'field_media_album_av_media_visu_public';
+  $visu_public['field'] = 'field_media_album_av_media_visu_public';
+  $visu_public['entity_field'] = 'field_media_album_av_media_visu_public';
+  $visu_public['click_sort_column'] = 'visu_public';
+  $visu_public['group_column'] = 'visu_public';
+
+  $new_fields = [];
+  foreach ($fields as $key => $value) {
+    $new_fields[$key] = $value;
+    if ($key === 'field_media_album_av_media_in_album_gallery') {
+      $new_fields['field_media_album_av_media_visu_public'] = $visu_public;
+    }
+  }
+  $data['display'][$display]['display_options']['fields'] = $new_fields;
+  $config->setData($data)->save();
+  return t('Added Public visibility field to the media_album_av view.');
+}
+
+/**
+ * Makes the Fancybox album view media relationship required.
+ *
+ * Prevents Views from caching a result row whose relationship entity is
+ * NULL when an album->media reference points to a deleted media.
+ */
+function media_album_fancybox_update_10007(): string {
+  $config = \Drupal::configFactory()->getEditable('views.view.media_album_av');
+  if ($config->isNew()) {
+    return t('View media_album_av not found; nothing to do.');
+  }
+  $data = $config->getRawData();
+  $changed = FALSE;
+  foreach ($data['display'] ?? [] as $display_id => $display) {
+    $relationship = $display['display_options']['relationships']['field_media_album_av_media'] ?? NULL;
+    if ($relationship !== NULL && empty($relationship['required'])) {
+      $data['display'][$display_id]['display_options']['relationships']['field_media_album_av_media']['required'] = TRUE;
+      $changed = TRUE;
+    }
+  }
+  if (!$changed) {
+    return t('The media relationship in media_album_av is already required.');
+  }
+  $config->setData($data)->save();
+  return t('Made the media relationship required in the media_album_av view.');
+}
