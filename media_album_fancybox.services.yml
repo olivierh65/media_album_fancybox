@@ -1,6 +1,0 @@
-services:
-  media_album_fancybox.album_gallery_access:
-    class: Drupal\media_album_fancybox\Access\AlbumGalleryAccess
-    arguments:
-      - '@entity_type.manager'
-      - '@database'
