@@ -69,6 +69,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
    */
   protected CaptionFieldsProvider $captionFieldsProvider;
 
+  /**
+   * The secure token service (replaces deprecated generateTokenStatic()).
+   *
+   * @var \Drupal\media_album_av\Service\SecureTokenService
+   */
+  protected SecureTokenService $secureTokenService;
+
 
   /**
    * {@inheritdoc}
@@ -110,13 +117,16 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The derivative placement service (av_common, no S3 dependency).
    * @param \Drupal\media_album_av_common\Service\CaptionFieldsProvider $caption_fields_provider
    *   The shared caption fields provider.
+   * @param \Drupal\media_album_av\Service\SecureTokenService $secure_token_service
+   *   The secure token service.
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement, CaptionFieldsProvider $caption_fields_provider) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement, CaptionFieldsProvider $caption_fields_provider, SecureTokenService $secure_token_service) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->fileUrlGenerator = $file_url_generator;
     $this->groupingConfigService = $grouping_config_service;
     $this->derivativePlacement = $derivative_placement;
     $this->captionFieldsProvider = $caption_fields_provider;
+    $this->secureTokenService = $secure_token_service;
   }
 
   /**
@@ -130,7 +140,8 @@ class AlbumFancyboxGallery extends StylePluginBase {
         $container->get('file_url_generator'),
         $container->get('media_album_av_common.album_grouping_config'),
         $container->get('media_album_av_common.derivative_placement'),
-        $container->get('media_album_av_common.caption_fields')
+        $container->get('media_album_av_common.caption_fields'),
+        $container->get('media_album_av.secure_token')
     );
   }
 
@@ -404,7 +415,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $render_id = Crypt::randomBytesBase64(8);
     $account   = \Drupal::currentUser();
-    $s_token   = SecureTokenService::generateTokenStatic($render_id, $account);
+    $s_token   = $this->secureTokenService->generateToken($render_id, $account);
     $this->injectSecurityTokens($build['#groups'], $s_token, $render_id);
 
     $build['#cache']['contexts'][] = 'user';

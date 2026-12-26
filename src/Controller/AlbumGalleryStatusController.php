@@ -4,6 +4,7 @@ namespace Drupal\media_album_fancybox\Controller;
 
 use Drupal\Component\Utility\Crypt;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Database\Statement\FetchAs;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Drupal\views\Views;
@@ -83,7 +84,15 @@ class AlbumGalleryStatusController extends ControllerBase {
 
     try {
       $result = $query->execute();
-      $result->setFetchMode(\PDO::FETCH_CLASS, 'Drupal\views\ResultRow');
+      // Drupal >= 11.2 deprecates \PDO::FETCH_* constants in favor of the
+      // FetchAs enum (drupal.org/node/3488338); the enum does not exist on
+      // Drupal 10 / 11.0 / 11.1, hence the runtime check.
+      if (enum_exists(FetchAs::class)) {
+        $result->setFetchMode(FetchAs::ClassObject, 'Drupal\views\ResultRow');
+      }
+      else {
+        $result->setFetchMode(\PDO::FETCH_CLASS, 'Drupal\views\ResultRow');
+      }
       $view->result = iterator_to_array($result);
       array_walk($view->result, function ($row, $index) {
         $row->index = $index;
