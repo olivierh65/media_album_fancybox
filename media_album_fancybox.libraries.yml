@@ -103,6 +103,7 @@ fancybox_v4:
     js/fancybox.js: {}
   dependencies:
     - media_album_fancybox/videojs10
+    - core/jquery
     - core/drupal
     - core/drupalSettings
     - core/once
@@ -118,6 +119,7 @@ fancybox_v6:
     js/fancybox.js: {}
   dependencies:
     - media_album_fancybox/videojs10
+    - core/jquery
     - core/drupal
     - core/drupalSettings
     - core/once
