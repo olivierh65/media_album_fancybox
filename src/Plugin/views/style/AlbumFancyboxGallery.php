@@ -6,10 +6,12 @@ use Drupal\media_album_av\Service\SecureTokenService;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\views\Plugin\views\style\StylePluginBase;
 use Drupal\Core\File\FileUrlGeneratorInterface;
-use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\media_album_av_common\Service\AlbumGroupingConfigService;
+use Drupal\media_album_av_common\Service\CaptionFieldsProvider;
+use Drupal\media_album_av_common\Service\DerivativePlacementService;
 use Drupal\node\Entity\Node;
 use Drupal\Component\Utility\Crypt;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Drupal\media_album_fancybox\Traits\ProcessAlbumTrait;
 
 /**
@@ -54,6 +56,28 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
 
   /**
+   * The derivative placement service (av_common placement policy).
+   *
+   * @var \Drupal\media_album_av_common\Service\DerivativePlacementService
+   */
+  protected DerivativePlacementService $derivativePlacement;
+
+  /**
+   * The shared caption fields provider (caption resolution).
+   *
+   * @var \Drupal\media_album_av_common\Service\CaptionFieldsProvider
+   */
+  protected CaptionFieldsProvider $captionFieldsProvider;
+
+  /**
+   * The secure token service (replaces deprecated generateTokenStatic()).
+   *
+   * @var \Drupal\media_album_av\Service\SecureTokenService
+   */
+  protected SecureTokenService $secureTokenService;
+
+
+  /**
    * {@inheritdoc}
    */
   protected $usesRowPlugin = TRUE;
@@ -87,11 +111,22 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The plugin implementation definition.
    * @param \Drupal\Core\File\FileUrlGeneratorInterface $file_url_generator
    *   The file URL generator service.
+   * @param \Drupal\media_album_av_common\Service\AlbumGroupingConfigService $grouping_config_service
+   *   The album grouping config service.
+   * @param \Drupal\media_album_av_common\Service\DerivativePlacementService $derivative_placement
+   *   The derivative placement service (av_common, no S3 dependency).
+   * @param \Drupal\media_album_av_common\Service\CaptionFieldsProvider $caption_fields_provider
+   *   The shared caption fields provider.
+   * @param \Drupal\media_album_av\Service\SecureTokenService $secure_token_service
+   *   The secure token service.
    */
-  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service) {
+  public function __construct(array $configuration, $plugin_id, $plugin_definition, FileUrlGeneratorInterface $file_url_generator, AlbumGroupingConfigService $grouping_config_service, DerivativePlacementService $derivative_placement, CaptionFieldsProvider $caption_fields_provider, SecureTokenService $secure_token_service) {
     parent::__construct($configuration, $plugin_id, $plugin_definition);
     $this->fileUrlGenerator = $file_url_generator;
     $this->groupingConfigService = $grouping_config_service;
+    $this->derivativePlacement = $derivative_placement;
+    $this->captionFieldsProvider = $caption_fields_provider;
+    $this->secureTokenService = $secure_token_service;
   }
 
   /**
@@ -103,7 +138,10 @@ class AlbumFancyboxGallery extends StylePluginBase {
         $plugin_id,
         $plugin_definition,
         $container->get('file_url_generator'),
-        $container->get('media_album_av_common.album_grouping_config')
+        $container->get('media_album_av_common.album_grouping_config'),
+        $container->get('media_album_av_common.derivative_placement'),
+        $container->get('media_album_av_common.caption_fields'),
+        $container->get('media_album_av.secure_token')
     );
   }
 
@@ -163,24 +201,6 @@ class AlbumFancyboxGallery extends StylePluginBase {
       '#options' => $fields_media,
       '#default_value' => $this->options['image']['image_field'],
       '#required' => TRUE,
-    ];
-
-    $form['image']['image_thumbnail_style'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Thumbnail image style (carousel)'),
-      '#description' => $this->t('Image style used for thumbnails in the gallery carousel/grid.'),
-      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
-      '#default_value' => $this->options['image']['image_thumbnail_style'] ?? '',
-      '#required' => FALSE,
-    ];
-
-    $form['image']['image_full_style'] = [
-      '#type' => 'select',
-      '#title' => $this->t('Full image style (lightbox)'),
-      '#description' => $this->t('Image style used for the full-size image in the lightbox. Should be larger than the thumbnail style.'),
-      '#options' => ['' => $this->t('- None -')] + $this->getImageStyleOptions(),
-      '#default_value' => $this->options['image']['image_full_style'] ?? '',
-      '#required' => FALSE,
     ];
 
     $form['image']['image_url_mode'] = [
@@ -312,7 +332,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
       ]);
     }
 
-    ['width' => $max_width, 'height' => $max_height] = $this->getImageStyleDimensions($this->options['image']['image_thumbnail_style'] ?? '');
+    ['width' => $max_width, 'height' => $max_height] = $this->getImageStyleDimensions('medium');
 
     $fancybox_version = (string) ($this->options['fancybox']['version'] ?? '4');
     $fancybox_library = $fancybox_version === '6'
@@ -395,7 +415,7 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $render_id = Crypt::randomBytesBase64(8);
     $account   = \Drupal::currentUser();
-    $s_token   = SecureTokenService::generateTokenStatic($render_id, $account);
+    $s_token   = $this->secureTokenService->generateToken($render_id, $account);
     $this->injectSecurityTokens($build['#groups'], $s_token, $render_id);
 
     $build['#cache']['contexts'][] = 'user';
@@ -634,7 +654,19 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // Collect all NIDs from albums to build configuration map once.
     $this->collectNidsForConfiguration($groups, $nid_to_config);
 
-    // Sort the groups using the configuration.
+    // Plusieurs albums affichés : utiliser la hiérarchie globale définie
+    // dans les settings de media_album_av (un album peut avoir sa propre
+    // hiérarchie, inadaptée au regroupement de plusieurs albums).
+    if (count($nid_to_config) > 1
+      && !empty($this->groupingConfigService->getMultiAlbumGroupingFields())) {
+      return $this->sortGroupsRecursive(
+        $groups,
+        [],
+        $this->groupingConfigService->getMultiAlbumGroupingTermOrder()
+      );
+    }
+
+    // Sort the groups using the per-album configuration.
     return $this->sortGroupsRecursive($groups, $nid_to_config);
   }
 
@@ -674,11 +706,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
    *   The groups to sort.
    * @param array $nid_to_config
    *   Map of NID => configuration.
+   * @param string[] $priority_term_order
+   *   Ordre de termes prioritaire (hiérarchie multi-albums), optionnel.
    *
    * @return array
    *   The sorted groups.
    */
-  private function sortGroupsRecursive(array $groups, array $nid_to_config): array {
+  private function sortGroupsRecursive(array $groups, array $nid_to_config, array $priority_term_order = []): array {
     // First, collect the NID for this level (from first album if any).
     $nid = NULL;
     foreach ($groups as $group) {
@@ -707,6 +741,10 @@ class AlbumFancyboxGallery extends StylePluginBase {
         }
       }
     }
+    // Ordre multi-albums prioritaire (settings globaux).
+    foreach ($priority_term_order as $rendered_label) {
+      $config_order[$rendered_label] = $position++;
+    }
 
     // Build two arrays: positioned and unpositioned groups.
     $positioned = [];
@@ -716,9 +754,13 @@ class AlbumFancyboxGallery extends StylePluginBase {
       $title = trim(strip_tags($group['title'] ?? ''));
 
       if (isset($config_order[$title])) {
-        // Position this group at its configured position.
+        // Position this group at its configured position. Several albums can
+        // share the same group title (e.g. same Event Group): merge them
+        // instead of overwriting the previous one.
         $pos = $config_order[$title];
-        $positioned[$pos] = $group;
+        $positioned[$pos] = isset($positioned[$pos])
+          ? $this->mergeGroups($positioned[$pos], $group)
+          : $group;
       }
       else {
         // Groups not in config go to unpositioned.
@@ -741,11 +783,39 @@ class AlbumFancyboxGallery extends StylePluginBase {
     // Recursively sort subgroups.
     foreach ($sorted as &$group) {
       if (!empty($group['subgroups'])) {
-        $group['subgroups'] = $this->sortGroupsRecursive($group['subgroups'], $nid_to_config);
+        $group['subgroups'] = $this->sortGroupsRecursive($group['subgroups'], $nid_to_config, $priority_term_order);
       }
     }
 
     return $sorted;
+  }
+
+  /**
+   * Merge two groups with the same title (same taxonomy term).
+   *
+   * Albums and subgroups coming from different album hierarchies are
+   * appended, and subgroups with the same title are merged recursively.
+   */
+  private function mergeGroups(array $base, array $extra): array {
+    $base['albums'] = array_merge($base['albums'] ?? [], $extra['albums'] ?? []);
+    $base['subgroups'] = $this->mergeSubgroups($base['subgroups'] ?? [], $extra['subgroups'] ?? []);
+    return $base;
+  }
+
+  /**
+   * Merge subgroup lists by title, recursively.
+   */
+  private function mergeSubgroups(array $base, array $extra): array {
+    $merged = [];
+    foreach (array_merge($base, $extra) as $subgroup) {
+      $title = (string) ($subgroup['title'] ?? '');
+      if (!isset($merged[$title])) {
+        $merged[$title] = $subgroup;
+        continue;
+      }
+      $merged[$title] = $this->mergeGroups($merged[$title], $subgroup);
+    }
+    return array_values($merged);
   }
 
   /**
@@ -800,6 +870,12 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
     $total      = count($grouped_by_nid);
     $total_mids = count($all_mids);
+
+    // Plusieurs albums : une seule hiérarchie globale s'applique à tous
+    // (définie dans les settings de media_album_av).
+    $multi_grouping_fields = $total > 1
+      ? $this->groupingConfigService->getMultiAlbumGroupingFields()
+      : [];
 
     // Mettre à jour avec les totaux maintenant connus.
     if ($tempstore) {
@@ -874,19 +950,29 @@ class AlbumFancyboxGallery extends StylePluginBase {
 
       // Médias de cet album indexés par MID pour lookup rapide dans les sous-groupes.
       // Filtrer par droits d'accès (colonnes allowed_roles/allowed_users dans la row).
+      $account = \Drupal::currentUser();
       $album_medias = [];
       foreach ($rows as $row) {
         $mid = $row->media_field_data_node__field_media_album_av_media_mid ?? NULL;
         if ($mid && isset($all_media_entities[(int) $mid])) {
-          // Vérifier l'accès via les colonnes de la row.
-          if ($this->hasMediaAccessFromRow($row)) {
-            $album_medias[(int) $mid] = $all_media_entities[(int) $mid];
+          // Vérifier l'accès via les colonnes de la row, puis via les
+          // règles de délivrance des fichiers (média visible OU album
+          // visible) : sans cela, un album entier auquel l'utilisateur
+          // n'a pas accès est rendu avec des couvertures/items en 403
+          // (cadres et titres vides en frontend).
+          $media_entity = $all_media_entities[(int) $mid];
+          if ($this->hasMediaAccessFromRow($row)
+            && $this->canViewMediaInAlbum($media_entity, $node, $account)) {
+            $album_medias[(int) $mid] = $media_entity;
           }
         }
       }
 
-      // ÉTAPE 4 : Sous-groupement spécifique à ce node.
-      $node_grouping_fields = $this->groupingConfigService->getAlbumGroupingFields($node);
+      // ÉTAPE 4 : Sous-groupement spécifique à ce node (ou hiérarchie
+      // globale quand plusieurs albums sont affichés).
+      $node_grouping_fields = !empty($multi_grouping_fields)
+        ? $multi_grouping_fields
+        : $this->groupingConfigService->getAlbumGroupingFields($node);
 
       if (!empty($node_grouping_fields)) {
         // Groupement par champs de taxonomie du média.
@@ -953,6 +1039,29 @@ class AlbumFancyboxGallery extends StylePluginBase {
   }
 
   /**
+   * Whether a media belongs in the generated list for this account.
+   *
+   * Delegates to the shared media_album_av_common.album_media_access
+   * service (per-link restrictions + published media); falls back to
+   * the plain node->link->media cascade when the service is unavailable.
+   * Album containers are often not directly viewable by members, so
+   * node/media `view` access must not gate the frontend list.
+   */
+  protected function canViewMediaInAlbum($media, $node, $account): bool {
+    if (\Drupal::service('module_handler')->moduleExists('media_album_av_common')
+      && \Drupal::hasService('media_album_av_common.album_media_access')) {
+      return \Drupal::service('media_album_av_common.album_media_access')
+        ->canViewMediaInAlbum($media, $node, $account);
+    }
+    // Published album node: nodeaccess/grants rules apply (standard API).
+    // Unpublished containers stay exempt (see AlbumMediaAccessService).
+    if ($node->isPublished() && !$node->access('view', $account)) {
+      return FALSE;
+    }
+    return $media->access('view', $account) || $node->access('view', $account);
+  }
+
+  /**
    * Checks if the current user has access to a media based on row data.
    *
    * Reads the per-album access columns (allowed_roles, allowed_users,
@@ -967,41 +1076,50 @@ class AlbumFancyboxGallery extends StylePluginBase {
    */
   protected function hasMediaAccessFromRow($row): bool {
     $account = \Drupal::currentUser();
+    $prefix = 'media_field_data_node__field_media_album_av_media_';
 
     // 1. Fast path: access columns selected directly in the view row.
-    $roles_key = 'media_field_data_node__field_media_album_av_media_allowed_roles';
-    $users_key = 'media_field_data_node__field_media_album_av_media_allowed_users';
-    $gallery_key = 'media_field_data_node__field_media_album_av_media_in_album_gallery';
+    $access = [
+      'roles' => $row->{$prefix . 'allowed_roles'} ?? NULL,
+      'users' => $row->{$prefix . 'allowed_users'} ?? NULL,
+      'gallery' => $row->{$prefix . 'in_album_gallery'} ?? NULL,
+      'public' => $row->{$prefix . 'visu_public'} ?? NULL,
+    ];
 
-    $allowed_roles_json = $row->$roles_key ?? NULL;
-    $allowed_users_json = $row->$users_key ?? NULL;
-    $in_gallery = $row->$gallery_key ?? NULL;
-
-    if ($allowed_roles_json !== NULL || $allowed_users_json !== NULL || $in_gallery !== NULL) {
-      // Per-album gallery flag: 0 = hidden in this album.
-      if ($in_gallery !== NULL && $in_gallery !== '' && !(bool) $in_gallery) {
-        return FALSE;
+    $item = NULL;
+    $mid = $row->{$prefix . 'mid'} ?? NULL;
+    if ($mid && isset($row->_entity) && $row->_entity->hasField('field_media_album_av_media')) {
+      foreach ($row->_entity->get('field_media_album_av_media') as $candidate) {
+        if ((int) ($candidate->target_id ?? 0) === (int) $mid) {
+          $item = $candidate;
+          break;
+        }
       }
-      return $this->checkAccessValues($allowed_roles_json, $allowed_users_json, $account);
+    }
+
+    $in_gallery = $access['gallery'];
+    if (($in_gallery === NULL || $in_gallery === '') && $item && method_exists($item, 'isInAlbumGallery')) {
+      $in_gallery = $item->isInAlbumGallery() ? 1 : 0;
+    }
+    if ($in_gallery !== NULL && $in_gallery !== '' && !(bool) $in_gallery) {
+      return FALSE;
+    }
+
+    $visu_public = $access['public'];
+    if ($visu_public === NULL && $item && method_exists($item, 'isVisuPublic')) {
+      $visu_public = $item->isVisuPublic() ? 1 : 0;
+    }
+    if ($visu_public !== NULL && $visu_public !== '' && (bool) $visu_public) {
+      return TRUE;
+    }
+
+    if ($access['roles'] !== NULL || $access['users'] !== NULL || $access['gallery'] !== NULL) {
+      return $this->checkAccessValues($access['roles'], $access['users'], $account);
     }
 
     // 2. Fallback: read the field item from the parent entity.
-    // The row carries the mid via the relationship join; match it against
-    // the album's field_media_album_av_media items.
-    $mid = $row->media_field_data_node__field_media_album_av_media_mid ?? NULL;
-    if ($mid && isset($row->_entity) && $row->_entity->hasField('field_media_album_av_media')) {
-      foreach ($row->_entity->get('field_media_album_av_media') as $item) {
-        if ((int) ($item->target_id ?? 0) === (int) $mid) {
-          if (method_exists($item, 'isInAlbumGallery') && !$item->isInAlbumGallery()) {
-            return FALSE;
-          }
-          if (method_exists($item, 'access')) {
-            return $item->access($account);
-          }
-          // Legacy entity_reference item without access columns: public.
-          return TRUE;
-        }
-      }
+    if ($item && method_exists($item, 'access')) {
+      return $item->access($account);
     }
 
     // No restriction found: public by default.

@@ -101,9 +101,9 @@ fancybox_v4:
   js:
     https://cdn.jsdelivr.net/npm/@fancyapps/ui@4.0.31/dist/fancybox.umd.js: { type: external }
     js/fancybox.js: {}
-    js/image-throttle.js: {}
   dependencies:
     - media_album_fancybox/videojs10
+    - core/jquery
     - core/drupal
     - core/drupalSettings
     - core/once
@@ -117,9 +117,9 @@ fancybox_v6:
   js:
     https://cdn.jsdelivr.net/npm/@fancyapps/ui@6.1.15/dist/fancybox/fancybox.umd.js: { type: external }
     js/fancybox.js: {}
-    js/image-throttle.js: {}
   dependencies:
     - media_album_fancybox/videojs10
+    - core/jquery
     - core/drupal
     - core/drupalSettings
     - core/once

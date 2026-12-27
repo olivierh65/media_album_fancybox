@@ -4,9 +4,11 @@ namespace Drupal\media_album_fancybox\Controller;
 
 use Drupal\Component\Utility\Crypt;
 use Drupal\Core\Controller\ControllerBase;
+use Drupal\Core\Database\Statement\FetchAs;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Drupal\views\Views;
+use Drupal\views\ViewExecutable;
 
 /**
  *
@@ -69,6 +71,52 @@ class AlbumGalleryStatusController extends ControllerBase {
   }
 
   /**
+   * Manually execute the view query and populate results.
+   *
+   * Workaround for core issue where view execute() returns empty results
+   * despite query returning rows.
+   */
+  protected function executeViewManually(ViewExecutable $view): void {
+    $query = $view->build_info['query'] ?? NULL;
+    if (!$query) {
+      return;
+    }
+
+    try {
+      $result = $query->execute();
+      // Drupal >= 11.2 deprecates \PDO::FETCH_* constants in favor of the
+      // FetchAs enum (drupal.org/node/3488338); the enum does not exist on
+      // Drupal 10 / 11.0 / 11.1, hence the runtime check.
+      if (enum_exists(FetchAs::class)) {
+        $result->setFetchMode(FetchAs::ClassObject, 'Drupal\views\ResultRow');
+      }
+      else {
+        $result->setFetchMode(\PDO::FETCH_CLASS, 'Drupal\views\ResultRow');
+      }
+      $view->result = iterator_to_array($result);
+      array_walk($view->result, function ($row, $index) {
+        $row->index = $index;
+      });
+
+      // Load entities (images, media, etc.)
+      if (method_exists($view->query, 'loadEntities')) {
+        $view->query->loadEntities($view->result);
+      }
+
+      // Update pager info if pager exists.
+      if (!empty($view->pager)) {
+        $view->pager->postExecute($view->result);
+        $view->pager->updatePageInfo();
+        $view->total_rows = $view->pager->getTotalItems();
+      }
+    }
+    catch (\Throwable $e) {
+      \Drupal::logger('album_gallery')->error('Manual view execution failed: @message', ['@message' => $e->getMessage()]);
+      $view->result = [];
+    }
+  }
+
+  /**
    * Resolves the Fancybox library matching the view style configuration.
    */
   private function getFancyboxLibrary(string $view_id, string $display_id): string {
@@ -97,10 +145,9 @@ class AlbumGalleryStatusController extends ControllerBase {
     }
 
     $view->setDisplay($display_id);
-    // If ($term_id !== 'all') {.
     $view->setArguments([$term_id]);
-    // }
-    $view->execute();
+    $view->build();
+    $this->executeViewManually($view);
 
     try {
       $view->style_plugin->setRenderToken($render_token);
