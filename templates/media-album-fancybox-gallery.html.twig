@@ -9,19 +9,18 @@
 	<div class="flexbox-item group-item level-{{ level }}" data-level="{{ level }}">
 
 		{# ---- GROUP TITLE (if present) ---- #}
-		{% if group.title %}
-			<div class="group-title-wrapper level-{{ level }}">
-				{% if group.title|striptags|trim|length == 0 %}
-					<span class="group-title level-{{ level }} placeholder" aria-hidden="true">
+		<div class="group-title-wrapper level-{{ level }}">
+			{% if group.title %}
+				<span class="group-title level-{{ level }}">
+					{{ group.title }}
+				</span>
+			{% else %}
+				<span class="group-title level-{{ level }}">
 					&nbsp;
-					</span>
-				{% else %}
-					<span class="group-title level-{{ level }}">
-						{{ group.title }}
-					</span>
-				{% endif %}
-			</div>
-		{% endif %}
+				</span>
+			{% endif %}
+		</div>
+
 
 		{# Check if there is content #}
 		{% set has_albums = group.albums is defined and group.albums|length > 0 %}
